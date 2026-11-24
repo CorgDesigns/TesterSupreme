@@ -154,7 +154,7 @@
       "__version": 2,
       "Flags": 0,
       "Name": "Player Controller",
-      "Position": "77.6462173,-1.11525857,0.0322494507",
+      "Position": "-17.2083893,-1.11525857,0.0322494507",
       "Rotation": "0,0,0,1",
       "Scale": "1,1,1",
       "Tags": "",
@@ -186,7 +186,7 @@
             "Yaw": true,
             "Roll": true
           },
-          "MassCenterOverride": "0,0,0",
+          "MassCenterOverride": "0,0,36",
           "MassOverride": 500,
           "MinImpactDamageSpeed": 500,
           "MotionEnabled": true,
@@ -449,6 +449,14 @@
               "OnComponentStart": null,
               "OnComponentUpdate": null,
               "Parameters": {
+                "bools": {
+                  "b_swim": false,
+                  "b_climb": false,
+                  "b_grounded": true
+                },
+                "ints": {
+                  "sit": 0
+                },
                 "floats": {
                   "scale_height": 1,
                   "scale_heel": 0,
@@ -467,14 +475,6 @@
                   "aim_eyes_weight": 1,
                   "aim_head_weight": 1,
                   "aim_body_weight": 1
-                },
-                "ints": {
-                  "sit": 0
-                },
-                "bools": {
-                  "b_swim": false,
-                  "b_climb": false,
-                  "b_grounded": true
                 },
                 "vectors": {
                   "aim_eyes": "0.754682302,-0.455874443,-0.471841097",
@@ -501,7 +501,7 @@
           ],
           "Children": [
             {
-              "__guid": "f1a4d580-4b70-40c9-83a3-cca8d3e1a491",
+              "__guid": "292e7f7b-1021-4944-b643-05aaa7c8a404",
               "__version": 2,
               "Flags": 0,
               "Name": "Clothing - blue_shirt",
@@ -518,7 +518,7 @@
               "Components": [
                 {
                   "__type": "Sandbox.SkinnedModelRenderer",
-                  "__guid": "9de84825-bdc2-4ef5-83ba-171693c0dc53",
+                  "__guid": "17ed7504-d2a4-4ffd-a109-3e04f840af10",
                   "__enabled": true,
                   "Flags": 0,
                   "Animation": {
@@ -573,7 +573,7 @@
               "Children": []
             },
             {
-              "__guid": "4aa69257-c058-4612-a902-b4d7907ab122",
+              "__guid": "c97f3945-fbcf-45bc-8ba5-39cd1a088ad7",
               "__version": 2,
               "Flags": 0,
               "Name": "Clothing - blue_sneakers",
@@ -590,7 +590,7 @@
               "Components": [
                 {
                   "__type": "Sandbox.SkinnedModelRenderer",
-                  "__guid": "30daeccf-1d46-4f1d-9020-1a08df2b6136",
+                  "__guid": "c3a1c8e7-8199-478b-9eeb-7eb9c8cb2aee",
                   "__enabled": true,
                   "Flags": 0,
                   "Animation": {
@@ -645,7 +645,7 @@
               "Children": []
             },
             {
-              "__guid": "e6616273-e327-4f09-bb57-c8a08f5cf95e",
+              "__guid": "9485a2d0-5430-4e56-8229-0860fc38bf5e",
               "__version": 2,
               "Flags": 0,
               "Name": "Clothing - binman_trousers",
@@ -662,7 +662,7 @@
               "Components": [
                 {
                   "__type": "Sandbox.SkinnedModelRenderer",
-                  "__guid": "d99786fe-0928-46e3-95b2-aedeadf1c673",
+                  "__guid": "840bf587-eac9-4284-8481-d36e4cafe50f",
                   "__enabled": true,
                   "Flags": 0,
                   "Animation": {
@@ -766,7 +766,7 @@
               "__guid": "60fa9dda-27b2-42e5-9294-4943bf9d0d89",
               "__enabled": true,
               "Flags": 1,
-              "Center": "0,0,18.5",
+              "Center": "0,0,18",
               "ColliderFlags": 0,
               "Elasticity": 0,
               "Friction": 0,
@@ -782,7 +782,7 @@
               "OnTriggerEnter": null,
               "OnTriggerExit": null,
               "RollingResistance": null,
-              "Scale": "16,16,35",
+              "Scale": "16,16,36",
               "Static": false,
               "Surface": null,
               "SurfaceVelocity": "0,0,0"
@@ -2101,16 +2101,16 @@
               "Flags": 0,
               "BaselineClothing": [
                 {
+                  "Id": "8f30e6e3-42f2-403b-8d79-cc3378c56acd",
+                  "Path": "models/citizen_clothes/trousers/cargopants/binman_trousers.clothing"
+                },
+                {
                   "Id": "cb65e00c-3830-4cd8-a2a5-a2d52b19b2f9",
                   "Path": "models/citizen_clothes/shirt/flannel_shirt/variations/blue_shirt/blue_shirt.clothing"
                 },
                 {
                   "Id": "c2961518-612d-48c9-a494-949de2c553ad",
                   "Path": "models/citizen_clothes/shoes/sneakers/blue_sneakers.clothing"
-                },
-                {
-                  "Id": "8f30e6e3-42f2-403b-8d79-cc3378c56acd",
-                  "Path": "models/citizen_clothes/trousers/cargopants/binman_trousers.clothing"
                 }
               ],
               "OnComponentDestroy": null,
@@ -2632,7 +2632,81 @@
           "OnComponentFixedUpdate": null,
           "OnComponentStart": null,
           "OnComponentUpdate": null,
-          "ShowPrompt": true
+          "ShowPrompt": false
+        }
+      ],
+      "Children": []
+    },
+    {
+      "__guid": "288c08c3-ed85-4e97-8471-d38277920b85",
+      "__version": 2,
+      "Flags": 0,
+      "Name": "WardrobeScreen",
+      "Position": "50.763588,-147.055923,11.2751312",
+      "Rotation": "0,0,0,1",
+      "Scale": "1,1,1",
+      "Tags": "",
+      "Enabled": true,
+      "NetworkMode": 2,
+      "NetworkFlags": 0,
+      "NetworkOrphaned": 0,
+      "NetworkTransmit": true,
+      "OwnerTransfer": 1,
+      "Components": [
+        {
+          "__type": "Sandbox.ScreenPanel",
+          "__guid": "38e73635-647e-413e-b39c-98f90a62cf62",
+          "__enabled": true,
+          "Flags": 0,
+          "AutoScreenScale": true,
+          "OnComponentDestroy": null,
+          "OnComponentDisabled": null,
+          "OnComponentEnabled": null,
+          "OnComponentFixedUpdate": null,
+          "OnComponentStart": null,
+          "OnComponentUpdate": null,
+          "Opacity": 1,
+          "Scale": 1,
+          "ScaleStrategy": "ConsistentHeight",
+          "TargetCamera": null,
+          "Timing": "AfterPostProcess",
+          "ZIndex": 100
+        },
+        {
+          "__type": "Sandbox.WardrobeUI",
+          "__guid": "c9f22d37-fc87-4972-bff7-ab9d16e29ccd",
+          "__enabled": true,
+          "Flags": 0,
+          "OnComponentDestroy": null,
+          "OnComponentDisabled": null,
+          "OnComponentEnabled": null,
+          "OnComponentFixedUpdate": null,
+          "OnComponentStart": null,
+          "OnComponentUpdate": null,
+          "Player": {
+            "_type": "component",
+            "component_id": "8ad26e10-da5f-4d82-8858-e070cf438ca7",
+            "go": "fde76e17-1db9-4ccc-a193-897fddbc6239",
+            "component_type": "PlayerController"
+          },
+          "Stand01": {
+            "_type": "component",
+            "component_id": "13e320c2-13a5-4cba-8c9b-f88a9ba81557",
+            "go": "20b0a817-e4b6-4535-9395-1a9f32b7b4b7",
+            "component_type": "ClothingPromptTrigger"
+          },
+          "Stand02": {
+            "_type": "component",
+            "component_id": "e0eef763-4195-435e-a355-59e6c73cd4ab",
+            "go": "b7e961cd-bcca-42b3-bab4-d3c732b11003",
+            "component_type": "ClothingPromptTrigger"
+          },
+          "Stand03": {
+            "_type": "component",
+            "component_id": "59733fb6-7488-4c07-ab40-8132544869bf",
+            "go": "807192a0-e1b2-4dab-b83c-76507e6dd03c",
+            "component_type": "ClothingPromptTrigger"
+          }
         }
       ],
       "Children": []

@@ -78,19 +78,26 @@ public sealed class ClothingPromptTrigger : Component, Component.ITriggerListene
         else if ( RemoveInsteadOfEquip )
             _ = RemoveStandClothing();
         else
-            _ = EquipStandClothing();
+            _ = EquipStandClothing(_player );
     }
 
-    private async Task EquipStandClothing()
+    public Task EquipFromWardrobe( PlayerController player )
+    {
+        return EquipStandClothing( player );
+    }
+    
+    private async Task EquipStandClothing(PlayerController player)
     {
         if ( _isApplying )
             return;
 
-        if ( _player == null )
+        if ( player == null )
         {
             Log.Warning( "[ClothingPrompt] Player was not found." );
             return;
         }
+
+        var dresser = player.Components.Get<Dresser>();
 
         if ( StandClothing == null )
         {
@@ -98,7 +105,7 @@ public sealed class ClothingPromptTrigger : Component, Component.ITriggerListene
             return;
         }
 
-        var dresser = _player.Components.Get<Dresser>();
+
 
         if ( dresser == null )
         {

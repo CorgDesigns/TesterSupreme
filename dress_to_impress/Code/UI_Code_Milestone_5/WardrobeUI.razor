@@ -1,0 +1,75 @@
+@using Sandbox;
+@using Sandbox.UI;
+@inherits PanelComponent
+@namespace Sandbox
+
+<root>
+    <div class="wardrobe-panel">
+        <div class="wardrobe-title">Wardrobe</div>
+
+        <div class="clothing-list">
+            @if (Stand01?.StandClothing != null)
+            {
+                <div class="clothing-option"
+                    onclick=@(() => EquipFromStand(Stand01))>
+                    @Stand01.StandClothing.Title
+                </div>
+            }
+
+            @if (Stand02?.StandClothing != null)
+            {
+                <div class="clothing-option"
+                    onclick=@(() => EquipFromStand(Stand02))>
+                    @Stand02.StandClothing.Title
+                </div>
+            }
+
+            @if (Stand03?.StandClothing != null)
+            {
+                <div class="clothing-option"
+                    onclick=@(() => EquipFromStand(Stand03))>
+                    @Stand03.StandClothing.Title
+                </div>
+            }
+        </div>
+    </div>
+</root>
+
+@code
+{
+    [Property]
+    public global::ClothingPromptTrigger Stand01 { get; set; }
+
+    [Property]
+    public global::ClothingPromptTrigger Stand02 { get; set; }
+
+    [Property]
+    public global::ClothingPromptTrigger Stand03 { get; set; }
+
+    [Property]
+    public PlayerController Player { get; set; }   
+
+    private void EquipFromStand( ClothingPromptTrigger stand )
+    {
+        if ( Player == null )
+        {
+            Log.Warning( "[WardrobeUI] Player reference is missing." );
+            return;
+        }
+
+        if ( stand == null )
+        {
+            Log.Warning( "[WardrobeUI] Stand reference is missing." );
+            return;
+        }
+
+        _ = stand.EquipFromWardrobe( Player );
+    } 
+
+    protected override int BuildHash()
+        => System.HashCode.Combine(
+            Stand01?.StandClothing?.Title,
+            Stand02?.StandClothing?.Title,
+            Stand03?.StandClothing?.Title
+        );
+}

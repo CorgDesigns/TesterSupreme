@@ -368,3 +368,80 @@ No Lesson 4I failure was reported. The earlier `Interop No value provided for pa
 ### Cleanup and next step
 
 After testing, the user stopped Play mode and unchecked `ResetToBaseline` on the jeans stand. The three baseline references remain assigned. Lesson 4I is passed only for the verified clothing-list reset scope. Lesson 4J - Single-Player Clothing Reliability is next. Milestone 4 remains open; Milestone 5 has not started.
+
+## Lesson 4J reference
+
+The canonical record for Lesson 4J is [Lesson 4J - Single-Player Clothing Reliability](lesson-04j-single-player-clothing-reliability.md). It records the reported mode-conflict, empty-baseline, missing-reference, valid-baseline, attempted all-invalid, and duplicate-baseline checks, plus source-only and blocked reliability paths.
+
+### Attempt 007 - Single-player clothing reliability
+
+- Date captured: 2026-11-17
+- Status: `COMPLETION DECISION OPEN - FLAGGED FOR LESSON 4K`
+- Goal: Review safe handling of invalid clothing action modes, missing references, baseline validation, duplicate baseline entries, and Dresser configuration.
+- Project: `dress_to_impress`
+- Scene: `scenes/basic_example.scene`
+- Source: `Code/ClothingPromptTrigger.cs`
+- Developer-confirmed checks: conflicting action modes, empty baseline warning, missing stand clothing warning, valid baseline application, and duplicate baseline filtering.
+- Blocked check: non-Manual Dresser source; the setting was changed to `Local User` and restored, but the expected interaction warning was not captured.
+- Unverified check: all-invalid baseline; the Inspector row did not establish whether the value was actually null.
+- Not run: missing-player runtime path, missing-Dresser runtime path, and failed `Dresser.Apply()` recovery. The source catches Apply exceptions and clears `_isApplying`, but does not restore the previous Dresser list.
+- Prior error: `Interop No value provided for parameter 'clothing' and it has no default value.` remains unresolved from Lesson 4H; the 4J evidence does not establish that it occurred during 4J.
+- Next decision: Lesson 4K should determine whether Milestone 4 can close. Milestone 5 remains unstarted.
+- Current configuration discrepancy: the saved `basic_example` scene inspected during this 4J documentation pass has `ResetToBaseline: true` and `RemoveInsteadOfEquip: false` on the jeans stand, while the developer reported restoring both flags to `false`. The discrepancy is recorded without changing the scene and must be resolved or explicitly accepted before 4K closeout.
+
+## Lesson 4K reference - Milestone 4 acceptance
+
+The canonical acceptance record is [Lesson 4K - Milestone 4 Acceptance](lesson-04k-milestone-4-acceptance.md). It records the bounded Milestone 4 decision for the current single-player learning prototype.
+
+### Attempt 008 - Milestone 4 acceptance
+
+- Date captured: 2026-11-17
+- Status: `ACCEPTED WITH DOCUMENTED LIMITATIONS`
+- Scope: Current single-player prototype only; no production-readiness or multiplayer claim.
+- Decision: The core reported clothing workflow is accepted. Earlier runtime outcomes remain developer-reported and were not independently replayed by Codex during the acceptance inventory.
+- Accepted behavior: Equip/replacement, compatible clothing preservation, duplicate prevention, three-stand regression, tested jeans removal, configured three-item baseline reset, conflicting action-mode rejection, empty-baseline rejection, and missing-stand-clothing rejection.
+- Blocked: The `Local User` Dresser source runtime check.
+- Unverified: The all-invalid baseline check because the Inspector reference state was ambiguous.
+- Not run: Missing-player, missing-Dresser, and `Dresser.Apply()` failure-recovery runtime checks.
+- Source-observed limitation: The Dresser list is changed before `Apply()`. The exception path logs the error and clears `_isApplying`, but does not restore the previous list. This was not runtime-tested as a failure.
+- Unresolved issue: `Interop No value provided for parameter 'clothing' and it has no default value.` remains unresolved; no cause is assigned.
+- Cleanup: The developer confirmed the jeans stand is saved with `RemoveInsteadOfEquip` off, `ResetToBaseline` on, and no unsaved-change asterisk. This is developer-confirmed, not independently replayed.
+- Lesson 4I record: No standalone canonical file exists; its detailed record remains in this engineering log.
+- Next lesson: Milestone 5 - Basic Wardrobe UI remains `PROPOSED`; no specific Lesson 5A contract has been established.
+
+## Lesson 5A reference - Wardrobe UI Foundation
+
+The canonical record for the first Milestone 5 UI checkpoint is [Lesson 5A - Wardrobe UI Foundation](lesson-05a-wardrobe-ui-foundation.md). It records the separate screen-space `WardrobeScreen`, the static Razor/SCSS panel, coexistence with the existing clothing prompt, and the visual overlap observation.
+
+### Attempt 009 - Wardrobe UI Foundation
+
+- Date captured: 2026-11-19
+- Status: `COMPLETE - DEVELOPER-CONFIRMED`
+- Scope: Static screen-space wardrobe panel only; Milestone 5 remains `PROPOSED`.
+- Files: `Code/UI_Code_Milestone_5/WardrobeUI.razor` and `Code/UI_Code_Milestone_5/WardrobeUI.razor.scss`.
+- Scene: A separate `WardrobeScreen` GameObject has enabled `ScreenPanel` and `WardrobeUI` components.
+- Compile: Developer confirmed both files compiled; Codex did not independently rebuild them.
+- Runtime: Developer confirmed a centered dark panel with a gold border, `Wardrobe`, and `Wardrobe screen is connected.` appeared in Play mode.
+- Prompt coexistence: The existing `Near a stand — press Use to reset outfit` prompt remained visible in the same reported runtime screenshot.
+- Save: Developer confirmed the scene was saved; Codex did not replay the save operation.
+- Visual observation: The centered placeholder overlaps the player/scene and remains future layout work.
+- Not run: Open/close input, navigation, clothing options, equip behavior, lifecycle, responsive layout, and Dresser integration.
+- Next lesson: `5B - Display Clothing Options` (`PROPOSED`).
+
+## Lesson 5B reference - Display Clothing Options
+
+The canonical record for the display-only clothing-options checkpoint is [Lesson 5B - Display Clothing Options](lesson-05b-display-clothing-options.md). It records the three scene-assigned stand references, null-checked title display, `BuildHash()` inputs, developer-confirmed runtime labels, and the boundary before selection/equip behavior.
+
+### Attempt 010 - Display Clothing Options
+
+- Date captured: 2026-11-22
+- Status: `COMPLETE - DEVELOPER-CONFIRMED`
+- Scope: Display the existing `StandClothing` titles only; Milestone 5 remains `PROPOSED`.
+- Source: `Code/UI_Code_Milestone_5/WardrobeUI.razor` and `Code/UI_Code_Milestone_5/WardrobeUI.razor.scss`.
+- Scene: `WardrobeScreen` has enabled `ScreenPanel` and `WardrobeUI`; `Stand01`, `Stand02`, and `Stand03` reference the three existing `ClothingPromptTrigger` components.
+- Compile: Developer confirmed the updated files compiled; Codex did not independently rebuild them.
+- Runtime: Developer-provided Play evidence showed `Jeans`, `Black Hoodie`, and `Football Shoes` in the Wardrobe panel.
+- Save: Developer confirmed the scene was saved; Codex did not independently observe the save.
+- Boundary: No row selection, input, equip/remove/reset behavior, Dresser integration, lifecycle, responsive layout, or live refresh was tested.
+- Evidence correction: The runtime screenshot is recorded as `DEVELOPER_CONFIRMED`, not `TOOL_OBSERVED`, because Codex did not independently observe it.
+- Next lesson: `5C - Select and Equip Clothing` (`PROPOSED`).
