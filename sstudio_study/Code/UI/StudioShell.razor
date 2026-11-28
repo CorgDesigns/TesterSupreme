@@ -1,0 +1,207 @@
+@using System
+@using Sandbox
+@using Sandbox.UI
+@inherits PanelComponent
+
+<root class="shell-root">
+    <div class="app-shell">
+        @if (CameraModeOpen)
+        {
+            <div class="mode-shell">
+                <header class="mode-header">
+                    <div class="mode-title"><div class="eyebrow">SCENE UI PREVIEW / BUILD 01</div><h1>Camera mode</h1></div>
+                    <button class="button primary" onclick=@CloseCameraMode>Return to scene preview</button>
+                </header>
+                <div class="camera-layout">
+                    <aside class="panel camera-controls">
+                        <div class="eyebrow">CAMERA CONTROLS</div><h2>Shot setup</h2>
+                        <div class="control-group"><span>FRAMING</span><div class="placeholder">Camera movement is not connected</div></div>
+                        <div class="control-group"><span>LIGHTING</span><div class="placeholder">Lighting controls arrive later</div></div>
+                        <div class="control-group"><span>CAPTURE</span><button class="button" disabled=@true>Capture unavailable</button></div>
+                    </aside>
+                    <section class="panel camera-viewport">
+                        <span class="tag">SIMULATED SCENE / NO WORLD LOADED</span>
+                        <div class="viewfinder"><div class="camera-icon">CAM</div><h2>Viewfinder placeholder</h2><p>No camera or capture system is connected.</p></div>
+                    </section>
+                </div>
+            </div>
+        }
+        else if (ScenePreviewActive)
+        {
+            <div class="mode-shell">
+                <header class="mode-header">
+                    <div class="mode-title"><div class="eyebrow">SCENES / UI-ONLY PREVIEW</div><h1>In-scene interface</h1></div>
+                    <div class="mode-actions"><span class="status-pill muted">NO WORLD LOADED</span><button class="button primary" onclick=@OpenCameraMode>Preview Camera Mode</button><button class="button" onclick=@ReturnToSceneList>Back to scenes</button></div>
+                </header>
+                <section class="mock-world panel">
+                    <div class="world-grid">
+                        <span class="grid-row row-1"></span><span class="grid-row row-2"></span>
+                        <span class="grid-row row-3"></span><span class="grid-row row-4"></span>
+                        <span class="grid-row row-5"></span><span class="grid-row row-6"></span>
+                        <span class="grid-column column-1"></span><span class="grid-column column-2"></span>
+                        <span class="grid-column column-3"></span><span class="grid-column column-4"></span>
+                        <span class="grid-column column-5"></span><span class="grid-column column-6"></span>
+                    </div>
+                    <span class="tag">SCENE UI PREVIEW / NOT GAMEPLAY</span>
+                    <div class="world-message"><div class="world-symbol">S</div><div class="eyebrow">PLAY SPACE PLACEHOLDER</div><h2>The world comes after the Studio and Scene UI.</h2><p>This is a navigation preview. No scene is loaded and no movement is available.</p></div>
+                    <div class="world-hud"><span>IN-SCENE STUDIO PANEL</span><small>Designed in a later build</small></div>
+                </section>
+            </div>
+        }
+        else
+        {
+            <header class="app-header">
+                <div class="brand"><div class="brand-mark">S</div><div><strong>STYLE STUDIO</strong><small>S&amp;BOX EDITION / STUDY</small></div></div>
+                <nav class="main-nav" aria-label="Main sections">
+                    <button class="nav-button @(ActiveSection == "studio" ? "selected" : "")" onclick=@(() => SelectSection("studio"))><span>01</span>Studio</button>
+                    <button class="nav-button @(ActiveSection == "gallery" ? "selected" : "")" onclick=@(() => SelectSection("gallery"))><span>02</span>Gallery</button>
+                    <button class="nav-button @(ActiveSection == "scenes" ? "selected" : "")" onclick=@(() => SelectSection("scenes"))><span>03</span>Scenes</button>
+                </nav>
+                <div class="header-status"><i></i>BUILD 01 / UI SHELL</div>
+            </header>
+
+            <main class="main-content">
+                @if (ActiveSection == "studio")
+                {
+                    <div class="studio-layout">
+                        <aside class="panel wardrobe-panel">
+                            <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Catalog and outfit systems are planned for later builds.</p>
+                            <div class="subnav-list">
+                                <button class="subnav-button @(ActiveStudioView == "Wardrobe" ? "selected" : "")" onclick=@(() => SelectStudioView("Wardrobe"))>Wardrobe <span>01</span></button>
+                                <button class="subnav-button @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit <span>02</span></button>
+                                <button class="subnav-button @(ActiveStudioView == "Character" ? "selected" : "")" onclick=@(() => SelectStudioView("Character"))>Character <span>03</span></button>
+                                <button class="subnav-button @(ActiveStudioView == "Poses" ? "selected" : "")" onclick=@(() => SelectStudioView("Poses"))>Poses <span>04</span></button>
+                            </div>
+                            <div class="search-placeholder"><b>⌕</b><span>Search will be added with the catalog</span></div>
+                            <div class="filter-row"><span>All</span><span>Head</span><span>Body</span></div>
+                            <div class="catalog-empty"><div class="catalog-glyph">▦</div><div class="eyebrow">CATALOG NOT CONNECTED</div><p>Clothing cards and filters arrive in Build 3.</p></div>
+                            <small class="panel-footnote">No clothing items are loaded in this shell.</small>
+                        </aside>
+
+                        <section class="preview-column">
+                            <div class="preview-stage panel">
+                                <div class="stage-topline"><span class="eyebrow">CHARACTER PREVIEW</span><span class="status-pill muted">PLACEHOLDER</span></div>
+                                <div class="stage-backdrop">
+                                    <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+                                    <div class="avatar" aria-hidden="true"><div class="avatar-head"></div><div class="avatar-neck"></div><div class="avatar-body"></div><div class="avatar-arm left"></div><div class="avatar-arm right"></div><div class="avatar-leg left"></div><div class="avatar-leg right"></div></div>
+                                    <div class="stage-note"><div class="eyebrow">LIVE MODEL / BUILD 02</div><p>The character preview will be connected in a later build.</p></div>
+                                </div>
+                                <div class="stage-controls"><span class="eyebrow">PREVIEW</span><button class="button" disabled=@true>Rotate</button><button class="button" disabled=@true>Zoom</button><button class="button" disabled=@true>Frame</button><span class="spacer"></span><small>STUDIO / SHELL</small></div>
+                            </div>
+                        </section>
+
+                        <aside class="panel detail-panel">
+                            <div class="eyebrow">STUDIO PANELS</div><h2>@ActiveStudioView</h2>
+                            <div class="detail-tabs">
+                                <button class="detail-tab @(ActiveStudioView == "Wardrobe" ? "selected" : "")" onclick=@(() => SelectStudioView("Wardrobe"))>Item</button>
+                                <button class="detail-tab @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit</button>
+                                <button class="detail-tab @(ActiveStudioView == "Character" ? "selected" : "")" onclick=@(() => SelectStudioView("Character"))>Body</button>
+                            </div>
+                            <div class="detail-empty"><div class="detail-symbol">+</div>
+                                @if (ActiveStudioView == "Wardrobe") { <h3>Choose an item</h3><p>Item details and equip controls follow the wardrobe catalog.</p> }
+                                else if (ActiveStudioView == "Outfit") { <h3>Outfit tools</h3><p>Saved looks and outfit state are not connected in Build 1.</p> }
+                                else if (ActiveStudioView == "Character") { <h3>Character options</h3><p>Appearance controls follow the live character stage.</p> }
+                                else { <h3>Pose library</h3><p>Pose and animation previews are not connected in Build 1.</p> }
+                            </div>
+                            <div class="detail-footer"><i></i>PREVIEW ONLY</div>
+                        </aside>
+                    </div>
+                }
+                else if (ActiveSection == "gallery")
+                {
+                    @if (GalleryDetailPreviewOpen)
+                    {
+                        <section class="page gallery-detail-page">
+                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Picture detail</h1><p>Layout preview only. No saved picture is selected.</p></div><button class="button" onclick=@CloseGalleryDetailPreview>Back to Gallery</button></div>
+                            <div class="gallery-detail-layout">
+                                <section class="picture-preview panel">
+                                    <div class="picture-placeholder"><div class="picture-icon">IMG</div><div class="eyebrow">NO IMAGE SELECTED</div><h2>Picture preview placeholder</h2><p>Capture and storage are not connected in Build 1.</p></div>
+                                </section>
+                                <aside class="picture-info panel">
+                                    <div class="eyebrow">PICTURE INFORMATION</div><h2>No saved picture</h2><p>No picture or metadata is loaded.</p>
+                                    <div class="metadata-row"><span>Source</span><strong>--</strong></div>
+                                    <div class="metadata-row"><span>Resolution</span><strong>--</strong></div>
+                                    <div class="gallery-detail-actions"><button class="button" disabled=@true>Open in Studio</button><button class="button" disabled=@true>Export picture</button></div>
+                                </aside>
+                            </div>
+                        </section>
+                    }
+                    else
+                    {
+                        <section class="page gallery-page">
+                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Gallery</h1><p>Studio and scene pictures appear here after capture and storage are connected.</p></div><span class="status-pill muted">NO IMAGES STORED</span></div>
+                            <div class="gallery-toolbar panel"><div class="gallery-filters">
+                                <button class="filter-button @(GalleryFilter == "all" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("all"))>All images</button>
+                                <button class="filter-button @(GalleryFilter == "studio" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("studio"))>Studio</button>
+                                <button class="filter-button @(GalleryFilter == "scene" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("scene"))>Scenes</button>
+                            </div><span class="eyebrow">0 IMAGES</span></div>
+                            <div class="gallery-empty panel"><div class="empty-art"><span></span><span></span><span></span></div><div class="eyebrow">GALLERY PLACEHOLDER</div><h2>Nothing to view yet</h2><p>Capture, saving, and export are not connected in Build 1.</p><span class="status-pill muted">STORAGE NOT CONNECTED</span><button class="button" onclick=@OpenGalleryDetailPreview>Preview empty detail layout</button></div>
+                        </section>
+                    }                }
+                else
+                {
+                    <section class="page scene-page">
+                        <div class="page-heading"><div><div class="eyebrow">03 / LOCATION SELECTOR</div><h1>Scenes</h1><p>Choose a location after the Studio. The first playable environment is a later build.</p></div><span class="status-pill muted">SCENE LOADING DISABLED</span></div>
+                        <div class="scene-layout">
+                            <aside class="scene-list panel"><div class="eyebrow">LOCATION LIST</div><h2>Available scenes</h2>
+                                <button class="scene-slot @(SceneSlotSelected ? "selected" : "")" onclick=@SelectSceneSlot><b>01</b><span><strong>First location</strong><small>Environment not built</small></span><em>DRAFT</em></button>
+                                <small class="panel-footnote">This is a UI slot, not a loadable scene.</small>
+                            </aside>
+                            <section class="scene-detail panel">
+                                <div class="scene-preview"><div class="scene-landscape"><span></span><span></span><span></span></div><span class="tag">LOCATION ART / PLACEHOLDER</span></div>
+                                <div class="scene-detail-copy"><div class="scene-title"><div class="eyebrow">SCENE DETAIL</div><h2>@(SceneSlotSelected ? "First location" : "Select a location")</h2><p>@(SceneSlotSelected ? "This location is a placeholder. The world and loading flow are not connected." : "Location details will appear here.")</p></div><button class="button primary" disabled=@(!SceneSlotSelected) onclick=@OpenScenePreview>Preview in-scene UI shell</button></div>
+                            </section>
+                        </div>
+                    </section>
+                }
+            </main>
+        }
+        <footer class="global-footer"><span><i></i>BUILD 01 / SHELL ONLY</span><span>PLACEHOLDER CONTROLS DO NOT CHANGE GAME STATE</span></footer>
+    </div>
+</root>
+
+@code
+{
+    private string ActiveSection { get; set; } = "studio";
+    private string ActiveStudioView { get; set; } = "Wardrobe";
+    private string GalleryFilter { get; set; } = "all";
+    private bool GalleryDetailPreviewOpen { get; set; }
+    private bool SceneSlotSelected { get; set; }
+    private bool ScenePreviewActive { get; set; }
+    private bool CameraModeOpen { get; set; }
+
+    protected override int BuildHash() => HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen);
+
+    private void SelectSection(string section)
+    {
+        ActiveSection = section;
+        ScenePreviewActive = false;
+        CameraModeOpen = false;
+        GalleryDetailPreviewOpen = false;
+        StateHasChanged();
+    }
+
+    private void SelectStudioView(string view) { ActiveStudioView = view; StateHasChanged(); }
+    private void SelectGalleryFilter(string filter) { GalleryFilter = filter; StateHasChanged(); }
+    private void OpenGalleryDetailPreview() { GalleryDetailPreviewOpen = true; StateHasChanged(); }
+    private void CloseGalleryDetailPreview() { GalleryDetailPreviewOpen = false; StateHasChanged(); }
+    private void SelectSceneSlot() { SceneSlotSelected = true; StateHasChanged(); }
+
+    private void OpenScenePreview()
+    {
+        if (!SceneSlotSelected) return;
+        ScenePreviewActive = true;
+        StateHasChanged();
+    }
+
+    private void ReturnToSceneList()
+    {
+        CameraModeOpen = false;
+        ScenePreviewActive = false;
+        ActiveSection = "scenes";
+        StateHasChanged();
+    }
+
+    private void OpenCameraMode() { CameraModeOpen = true; StateHasChanged(); }
+    private void CloseCameraMode() { CameraModeOpen = false; StateHasChanged(); }
+}
