@@ -80,13 +80,11 @@
 
                         <section class="preview-column">
                             <div class="preview-stage panel">
-                                <div class="stage-topline"><span class="eyebrow">CHARACTER PREVIEW</span><span class="status-pill muted">PLACEHOLDER</span></div>
+                                <div class="stage-topline"><span class="eyebrow">CHARACTER PREVIEW</span><span class="status-pill muted">PREVIEW STAGE</span></div>
                                 <div class="stage-backdrop">
-                                    <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
-                                    <div class="avatar" aria-hidden="true"><div class="avatar-head"></div><div class="avatar-neck"></div><div class="avatar-body"></div><div class="avatar-arm left"></div><div class="avatar-arm right"></div><div class="avatar-leg left"></div><div class="avatar-leg right"></div></div>
-                                    <div class="stage-note"><div class="eyebrow">LIVE MODEL / BUILD 02</div><p>The character preview will be connected in a later build.</p></div>
+                                    <div class="preview-engine-host"><CharacterPreviewHost @ref="CharacterPreview" /></div>
                                 </div>
-                                <div class="stage-controls"><span class="eyebrow">PREVIEW</span><button class="button" disabled=@true>Rotate</button><button class="button" disabled=@true>Zoom</button><button class="button" disabled=@true>Frame</button><span class="spacer"></span><small>STUDIO / SHELL</small></div>
+                                <div class="stage-controls"><span class="eyebrow">PREVIEW</span><span class="button gesture-hint">Left-drag to rotate</span><span class="button gesture-hint">Scroll over a feature to zoom</span><button class="button" onclick=@FramePreview>Frame</button><span class="spacer"></span><small>STUDIO / SHELL</small></div>
                             </div>
                         </section>
 
@@ -169,6 +167,7 @@
     private bool SceneSlotSelected { get; set; }
     private bool ScenePreviewActive { get; set; }
     private bool CameraModeOpen { get; set; }
+    private CharacterPreviewHost CharacterPreview { get; set; }
 
     protected override int BuildHash() => HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen);
 
@@ -182,6 +181,7 @@
     }
 
     private void SelectStudioView(string view) { ActiveStudioView = view; StateHasChanged(); }
+    private void FramePreview() => CharacterPreview?.FrameCharacter();
     private void SelectGalleryFilter(string filter) { GalleryFilter = filter; StateHasChanged(); }
     private void OpenGalleryDetailPreview() { GalleryDetailPreviewOpen = true; StateHasChanged(); }
     private void CloseGalleryDetailPreview() { GalleryDetailPreviewOpen = false; StateHasChanged(); }
