@@ -21,3 +21,31 @@ code/Properties/*
 
 # Exported / standalone games
 Exports/
+# SkinStudio planning and development reference material stays local-only.
+harness/**/*.md
+harness/**/*.mp4
+harness/**/*.mov
+harness/**/*.webm
+harness/**/*.mkv
+harness/**/*.avi
+harness/**/*.mpg
+harness/**/*.mpeg
+harness/**/*.wmv
+harness/**/*.png
+harness/**/*.jpg
+harness/**/*.jpeg
+harness/**/*.webp
+harness/**/*.bmp
+harness/**/*.tif
+harness/**/*.tiff
+harness/**/*.avif
+harness/**/*.gif
+harness/**/*.pdf
+harness/**/*.txt
+harness/design/
+harness/references/
+harness/reference/
+harness/videos/
+harness/**/design/
+harness/**/references/
+harness/**/reference/

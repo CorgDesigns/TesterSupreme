@@ -1,6 +1,10 @@
 @using System
+@using System.Collections.Generic
+@using System.Threading
+@using System.Threading.Tasks
 @using Sandbox
 @using Sandbox.UI
+@using SkinStudio.Wardrobe
 @inherits PanelComponent
 
 <root class="shell-root">
@@ -57,7 +61,7 @@
                     <button class="nav-button @(ActiveSection == "gallery" ? "selected" : "")" onclick=@(() => SelectSection("gallery"))><span>02</span>Gallery</button>
                     <button class="nav-button @(ActiveSection == "scenes" ? "selected" : "")" onclick=@(() => SelectSection("scenes"))><span>03</span>Scenes</button>
                 </nav>
-                <div class="header-status"><i></i>BUILD 01 / UI SHELL</div>
+                <div class="header-status"><i></i>BUILD 03 / WARDROBE</div>
             </header>
 
             <main class="main-content">
@@ -65,17 +69,81 @@
                 {
                     <div class="studio-layout">
                         <aside class="panel wardrobe-panel">
-                            <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Catalog and outfit systems are planned for later builds.</p>
+                            <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Browse native Citizen clothing. Wearing items comes later.</p>
                             <div class="subnav-list">
                                 <button class="subnav-button @(ActiveStudioView == "Wardrobe" ? "selected" : "")" onclick=@(() => SelectStudioView("Wardrobe"))>Wardrobe <span>01</span></button>
                                 <button class="subnav-button @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit <span>02</span></button>
                                 <button class="subnav-button @(ActiveStudioView == "Character" ? "selected" : "")" onclick=@(() => SelectStudioView("Character"))>Character <span>03</span></button>
                                 <button class="subnav-button @(ActiveStudioView == "Poses" ? "selected" : "")" onclick=@(() => SelectStudioView("Poses"))>Poses <span>04</span></button>
                             </div>
-                            <div class="search-placeholder"><b>⌕</b><span>Search will be added with the catalog</span></div>
-                            <div class="filter-row"><span>All</span><span>Head</span><span>Body</span></div>
-                            <div class="catalog-empty"><div class="catalog-glyph">▦</div><div class="eyebrow">CATALOG NOT CONNECTED</div><p>Clothing cards and filters arrive in Build 3.</p></div>
-                            <small class="panel-footnote">No clothing items are loaded in this shell.</small>
+                            <div class="wardrobe-search-field">
+                                <b aria-hidden=@true>⌕</b>
+                                <TextEntry class="wardrobe-search-entry"
+                                           aria-label="Search clothing titles"
+                                           Placeholder="Search clothing titles"
+                                           Value:bind=@SearchQuery
+                                           HasClearButton />
+                            </div>
+                            <div class="filter-row wardrobe-filter-row">
+                                @foreach (var group in WardrobeCategoryGrouping.FilterOptions)
+                                {
+                                    <button class="filter-button wardrobe-filter-button @(SelectedCategoryGroup == group ? "selected" : "")"
+                                            aria-pressed=@(SelectedCategoryGroup == group)
+                                            onclick=@(() => SelectCategory(group))>
+                                        @WardrobeCategoryGrouping.GetLabel(group)
+                                    </button>
+                                }
+                            </div>
+                            <div class="wardrobe-catalog-results">
+                                @if (_catalogLoading)
+                                {
+                                    <div class="catalog-state"><div class="catalog-glyph">...</div><div class="eyebrow">LOADING WARDROBE</div><p>Reading mounted clothing resources.</p></div>
+                                }
+                                else if (_catalogError != null || (_catalogLoadResult != null && _catalogLoadResult.LoadedResources.Count == 0 && _catalogLoadResult.LoadFailureCount > 0))
+                                {
+                                    <div class="catalog-state catalog-state-error"><div class="catalog-glyph">!</div><div class="eyebrow">CATALOG UNAVAILABLE</div><p>The clothing catalog could not be loaded.</p></div>
+                                }
+                                else if (_eligibleItems.Count == 0)
+                                {
+                                    <div class="catalog-state"><div class="catalog-glyph">&#x25A6;</div><div class="eyebrow">NO CLOTHING AVAILABLE</div><p>No browseable Citizen clothing is available.</p></div>
+                                }
+                                else
+                                {
+                                    <div class="catalog-count"><strong>@_visibleCatalogItems.Count</strong><span>matching items</span></div>
+                                    @if (_visibleCatalogItems.Count == 0)
+                                    {
+                                         <div class="catalog-state"><div class="catalog-glyph">&#x2315;</div><div class="eyebrow">NO MATCHES</div><p>@NoMatchMessage</p></div>
+                                    }
+                                    else
+                                    {
+                                        <VirtualGrid class="wardrobe-catalog-grid" Items="@_visibleCatalogItems" ItemSize="@(new Vector2(112, 140))">
+                                            <Item Context="entry">
+                                                @if (entry is WardrobeBrowseCandidate candidate)
+                                                {
+                                                    var isSelected = IsWardrobeItemSelected(candidate.Path);
+                                                    <button type="button"
+                                                            class="wardrobe-item-card @(isSelected ? "selected" : "")"
+                                                            aria-pressed=@isSelected
+                                                            onclick=@(() => ToggleWardrobeItemSelection(candidate.Path))>
+                                                        @if (isSelected)
+                                                        {
+                                                            <span class="wardrobe-item-selected-mark" aria-hidden=@true>✓</span>
+                                                        }
+                                                        <WardrobeCatalogIcon IconPath="@candidate.IconPath" />
+                                                        <div class="wardrobe-item-title">@candidate.Title</div>
+                                                        <div class="wardrobe-item-category">@candidate.Category</div>
+                                                    </button>
+                                                }
+                                            </Item>
+                                        </VirtualGrid>
+                                    }
+                                    @if (_catalogLoadResult != null && _catalogLoadResult.LoadFailureCount > 0)
+                                    {
+                                        <small class="catalog-load-warning">@_catalogLoadResult.LoadFailureCount clothing resources could not be loaded.</small>
+                                    }
+                                }
+                            </div>
+                            <small class="panel-footnote">Browse only. Selecting or wearing items is not connected.</small>
                         </aside>
 
                         <section class="preview-column">
@@ -95,12 +163,30 @@
                                 <button class="detail-tab @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit</button>
                                 <button class="detail-tab @(ActiveStudioView == "Character" ? "selected" : "")" onclick=@(() => SelectStudioView("Character"))>Body</button>
                             </div>
-                            <div class="detail-empty"><div class="detail-symbol">+</div>
-                                @if (ActiveStudioView == "Wardrobe") { <h3>Choose an item</h3><p>Item details and equip controls follow the wardrobe catalog.</p> }
-                                else if (ActiveStudioView == "Outfit") { <h3>Outfit tools</h3><p>Saved looks and outfit state are not connected in Build 1.</p> }
-                                else if (ActiveStudioView == "Character") { <h3>Character options</h3><p>Appearance controls follow the live character stage.</p> }
-                                else { <h3>Pose library</h3><p>Pose and animation previews are not connected in Build 1.</p> }
-                            </div>
+                            @if (ActiveStudioView == "Wardrobe" && GetSelectedVisibleWardrobeCandidate() is WardrobeBrowseCandidate selectedCandidate)
+                            {
+                                <section class="detail-item" aria-label="Selected clothing details">
+                                    <button type="button" class="detail-item-clear" aria-label="Clear selected item" onclick=@ClearWardrobeItemSelection>Clear selection</button>
+                                    <div class="detail-item-icon"><WardrobeCatalogIcon IconPath="@selectedCandidate.IconPath" /></div>
+                                    <h3 class="detail-item-title">@selectedCandidate.Title</h3>
+                                    <div class="detail-item-category"><span>Native category</span><strong>@selectedCandidate.Category</strong></div>
+                                    <small class="detail-item-boundary">Browse only · Not equipped</small>
+                                </section>
+                            }
+                            else if (ActiveStudioView == "Wardrobe")
+                            {
+                                <div class="detail-empty"><div class="detail-symbol">+</div>
+                                    <h3>Choose an item</h3><p>Item details are shown here. Items are not equipped.</p>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="detail-empty"><div class="detail-symbol">+</div>
+                                    @if (ActiveStudioView == "Outfit") { <h3>Outfit tools</h3><p>Saved looks and outfit state are not connected in Build 1.</p> }
+                                    else if (ActiveStudioView == "Character") { <h3>Character options</h3><p>Appearance controls follow the live character stage.</p> }
+                                    else { <h3>Pose library</h3><p>Pose and animation previews are not connected in Build 1.</p> }
+                                </div>
+                            }
                             <div class="detail-footer"><i></i>PREVIEW ONLY</div>
                         </aside>
                     </div>
@@ -154,7 +240,7 @@
                 }
             </main>
         }
-        <footer class="global-footer"><span><i></i>BUILD 01 / SHELL ONLY</span><span>PLACEHOLDER CONTROLS DO NOT CHANGE GAME STATE</span></footer>
+        <footer class="global-footer"><span><i></i>BUILD 03 / WARDROBE BROWSING</span><span>BROWSING DOES NOT CHANGE THE OUTFIT</span></footer>
     </div>
 </root>
 
@@ -168,8 +254,185 @@
     private bool ScenePreviewActive { get; set; }
     private bool CameraModeOpen { get; set; }
     private CharacterPreviewHost CharacterPreview { get; set; }
+    private WardrobeCategoryGroup SelectedCategoryGroup { get; set; } = WardrobeCategoryGroup.All;
+    private string _searchQuery = string.Empty;
+    private string SearchQuery
+    {
+        get => _searchQuery;
+        set
+        {
+            var nextQuery = value ?? string.Empty;
+            if (string.Equals(_searchQuery, nextQuery, StringComparison.Ordinal))
+                return;
 
-    protected override int BuildHash() => HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen);
+            _searchQuery = nextQuery;
+            UpdateVisibleCatalogItems();
+            StateHasChanged();
+        }
+    }
+
+    private string NoMatchMessage
+    {
+        get
+        {
+            if (string.IsNullOrWhiteSpace(_searchQuery))
+                return "No clothing matches this category.";
+
+            return SelectedCategoryGroup == WardrobeCategoryGroup.All
+                ? "No clothing matches this title search."
+                : "No clothing matches this title search in the selected category.";
+        }
+    }
+
+    private bool _catalogLoading = true;
+    private bool _catalogLoadStarted;
+    private Task _catalogLoadTask;
+    private string _catalogError;
+    private WardrobeCatalogLoadResult _catalogLoadResult;
+    private IReadOnlyList<WardrobeBrowseCandidate> _eligibleItems = Array.Empty<WardrobeBrowseCandidate>();
+    private IReadOnlyList<WardrobeBrowseCandidate> _visibleCatalogItems = Array.Empty<WardrobeBrowseCandidate>();
+    private string _selectedWardrobePath = string.Empty;
+
+    protected override int BuildHash() => HashCode.Combine(
+        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen),
+        HashCode.Combine(_catalogLoading, _catalogError != null, _eligibleItems.Count, _visibleCatalogItems.Count, _catalogLoadResult?.LoadFailureCount ?? 0, SelectedCategoryGroup, _searchQuery, _selectedWardrobePath));
+
+    protected override void OnTreeFirstBuilt()
+    {
+        base.OnTreeFirstBuilt();
+        if (_catalogLoadStarted || _catalogLoadTask != null)
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        _catalogLoadStarted = true;
+        _catalogLoadTask = LoadCatalogAsync(ownerPanel, ownerPanel.DeletionToken);
+    }
+
+    private async Task LoadCatalogAsync(Panel ownerPanel, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var loadResult = await new WardrobeCatalogService().LoadAsync(cancellationToken);
+            if (!IsCatalogOwnerActive(ownerPanel, cancellationToken))
+                return;
+
+            var eligibleItems = WardrobeCatalogProjector.Project(loadResult).EligibleItems;
+            if (!IsCatalogOwnerActive(ownerPanel, cancellationToken))
+                return;
+
+            _catalogLoadResult = loadResult;
+            _eligibleItems = eligibleItems;
+            UpdateVisibleCatalogItems();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // The owning panel is being removed; there is no live UI to update.
+        }
+        catch (Exception)
+        {
+            if (IsCatalogOwnerActive(ownerPanel, cancellationToken))
+                _catalogError = "Catalog load failed.";
+        }
+        finally
+        {
+            if (IsCatalogOwnerActive(ownerPanel, cancellationToken))
+            {
+                _catalogLoading = false;
+                StateHasChanged();
+            }
+        }
+    }
+
+    private bool IsCatalogOwnerActive(Panel ownerPanel, CancellationToken cancellationToken)
+    {
+        return ownerPanel != null
+            && !cancellationToken.IsCancellationRequested
+            && !ownerPanel.IsDeleting
+            && ReferenceEquals(Panel, ownerPanel);
+    }
+
+    private void SelectCategory(WardrobeCategoryGroup group)
+    {
+        if (SelectedCategoryGroup == group)
+            return;
+
+        SelectedCategoryGroup = group;
+        UpdateVisibleCatalogItems();
+        StateHasChanged();
+    }
+
+    private void UpdateVisibleCatalogItems()
+    {
+        var query = _searchQuery.Trim();
+        var hasQuery = query.Length > 0;
+
+        var filteredItems = new List<WardrobeBrowseCandidate>();
+        foreach (var item in _eligibleItems)
+        {
+            if (SelectedCategoryGroup != WardrobeCategoryGroup.All && item.CategoryGroup != SelectedCategoryGroup)
+                continue;
+
+            if (hasQuery && item.Title.IndexOf(query, StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+
+            filteredItems.Add(item);
+        }
+
+        filteredItems.Sort((left, right) =>
+        {
+            var titleOrder = StringComparer.OrdinalIgnoreCase.Compare(left.Title, right.Title);
+            return titleOrder != 0
+                ? titleOrder
+                : StringComparer.Ordinal.Compare(left.Path, right.Path);
+        });
+
+        _visibleCatalogItems = filteredItems.AsReadOnly();
+
+        if (string.IsNullOrEmpty( _selectedWardrobePath ))
+            return;
+
+        foreach ( var visibleItem in _visibleCatalogItems )
+        {
+            if ( string.Equals( visibleItem.Path, _selectedWardrobePath, StringComparison.Ordinal ) )
+                return;
+        }
+
+        _selectedWardrobePath = string.Empty;
+    }
+
+    private bool IsWardrobeItemSelected( string path )
+    {
+        return string.Equals( _selectedWardrobePath, path, StringComparison.Ordinal );
+    }
+
+    private WardrobeBrowseCandidate GetSelectedVisibleWardrobeCandidate()
+    {
+        if ( string.IsNullOrEmpty( _selectedWardrobePath ) )
+            return null;
+
+        foreach ( var candidate in _visibleCatalogItems )
+        {
+            if ( string.Equals( candidate.Path, _selectedWardrobePath, StringComparison.Ordinal ) )
+                return candidate;
+        }
+
+        return null;
+    }
+
+    private void ToggleWardrobeItemSelection( string path )
+    {
+        _selectedWardrobePath = IsWardrobeItemSelected( path ) ? string.Empty : path;
+        StateHasChanged();
+    }
+
+    private void ClearWardrobeItemSelection()
+    {
+        _selectedWardrobePath = string.Empty;
+        StateHasChanged();
+    }
 
     private void SelectSection(string section)
     {
