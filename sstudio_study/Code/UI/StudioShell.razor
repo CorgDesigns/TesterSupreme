@@ -69,7 +69,7 @@
                 {
                     <div class="studio-layout">
                         <aside class="panel wardrobe-panel">
-                            <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Browse native Citizen clothing. Wearing items comes later.</p>
+                            <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Browse native Citizen clothing. Select an item to try it on or remove it from this preview.</p>
                             <div class="subnav-list">
                                 <button class="subnav-button @(ActiveStudioView == "Wardrobe" ? "selected" : "")" onclick=@(() => SelectStudioView("Wardrobe"))>Wardrobe <span>01</span></button>
                                 <button class="subnav-button @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit <span>02</span></button>
@@ -143,7 +143,7 @@
                                     }
                                 }
                             </div>
-                            <small class="panel-footnote">Browse only. Selecting or wearing items is not connected.</small>
+                            <small class="panel-footnote">Preview only. Selecting an item does not change the outfit; Try On and Remove update this Studio session.</small>
                         </aside>
 
                         <section class="preview-column">
@@ -160,32 +160,131 @@
                             <div class="eyebrow">STUDIO PANELS</div><h2>@ActiveStudioView</h2>
                             <div class="detail-tabs">
                                 <button class="detail-tab @(ActiveStudioView == "Wardrobe" ? "selected" : "")" onclick=@(() => SelectStudioView("Wardrobe"))>Item</button>
-                                <button class="detail-tab @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit</button>
+                                <button class="detail-tab outfit-view-tab @(ActiveStudioView == "Outfit" ? "selected" : "")" onclick=@(() => SelectStudioView("Outfit"))>Outfit</button>
                                 <button class="detail-tab @(ActiveStudioView == "Character" ? "selected" : "")" onclick=@(() => SelectStudioView("Character"))>Body</button>
                             </div>
-                            @if (ActiveStudioView == "Wardrobe" && GetSelectedVisibleWardrobeCandidate() is WardrobeBrowseCandidate selectedCandidate)
+                            @if (_isClearingOutfit && (ActiveStudioView == "Outfit" || ActiveStudioView == "Wardrobe"))
+                            {
+                                <div class="detail-empty" role="status"><h3>Clearing preview outfit…</h3></div>
+                            }
+                            else if (ActiveStudioView == "Wardrobe" && GetSelectedVisibleWardrobeCandidate() is WardrobeBrowseCandidate selectedCandidate)
                             {
                                 <section class="detail-item" aria-label="Selected clothing details">
                                     <button type="button" class="detail-item-clear" aria-label="Clear selected item" onclick=@ClearWardrobeItemSelection>Clear selection</button>
                                     <div class="detail-item-icon"><WardrobeCatalogIcon IconPath="@selectedCandidate.IconPath" /></div>
                                     <h3 class="detail-item-title">@selectedCandidate.Title</h3>
                                     <div class="detail-item-category"><span>Native category</span><strong>@selectedCandidate.Category</strong></div>
-                                    <small class="detail-item-boundary">Browse only · Not equipped</small>
+                                    @{
+                                        var outfitStatus = GetWardrobeOutfitStatus(selectedCandidate);
+                                        var itemActionClass = outfitStatus.IsWorn ? "button detail-item-action" : "button primary detail-item-action";
+                                        var itemActionLabel = outfitStatus.IsWorn ? "Remove" : "Try On";
+                                    }
+                                    <div class="detail-outfit-status @outfitStatus.ClassName" aria-live="polite">
+                                        <i></i><strong>@outfitStatus.Text</strong>
+                                    </div>
+                                    <button type="button" class="@itemActionClass" onclick=@(() => ActivateWardrobeItemAction(selectedCandidate))>@itemActionLabel</button>
+                                    @if (HasWardrobeActionFailureFor(selectedCandidate))
+                                    {
+                                        <div class="detail-action-feedback" role="alert">@_wardrobeActionFailureMessage</div>
+                                    }
+                                    <small class="detail-item-boundary">Status reflects this Studio session's preview outfit.</small>
                                 </section>
                             }
                             else if (ActiveStudioView == "Wardrobe")
                             {
                                 <div class="detail-empty"><div class="detail-symbol">+</div>
-                                    <h3>Choose an item</h3><p>Item details are shown here. Items are not equipped.</p>
+                                    <h3>Choose an item</h3><p>Select an item to view details and preview it.</p>
                                 </div>
+                            }
+                            else if (ActiveStudioView == "Outfit")
+                            {
+                                @if (_outfitClearFailed)
+                                {
+                                    <div class="detail-action-feedback" role="alert">The preview could not finish clearing. Check the character and the outfit list.</div>
+                                }
+                                @if (CharacterPreview is null || CharacterPreview.IsDeleting)
+                                {
+                                    <div class="detail-empty"><div class="detail-symbol">!</div>
+                                        <h3>Preview outfit unavailable</h3><p>Wait for the character preview to load, then check the outfit again.</p>
+                                    </div>
+                                }
+                                else if (GetNativeOutfitItemCount() == 0)
+                                {
+                                    <div class="detail-empty" role="status"><div class="detail-symbol" aria-hidden=@true>+</div>
+                                        <h3>No items in this outfit</h3><p>Try on clothing in Wardrobe to add it to this Studio preview.</p>
+                                    </div>
+                                }
+                                else
+                                {
+                                    var wornCandidates = GetWornWardrobeCandidates();
+                                    var nativeItemCount = GetNativeOutfitItemCount();
+                                    <section class="detail-item outfit-list" aria-label="Studio preview outfit">
+                                        <div class="outfit-list-toolbar">
+                                            <div class="outfit-list-count"><strong>@nativeItemCount</strong><span>@(nativeItemCount == 1 ? "item" : "items") in preview outfit</span></div>
+                                            <button type="button" class="button outfit-clear" aria-label="Clear preview outfit" onclick=@ClearPreviewOutfit>Clear outfit</button>
+                                        </div>
+                                        @foreach (var candidate in wornCandidates)
+                                        {
+                                            <article class="outfit-row">
+                                                <div class="outfit-row-icon"><WardrobeCatalogIcon IconPath="@candidate.IconPath" /></div>
+                                                <div class="outfit-row-info">
+                                                    <h3>@candidate.Title</h3>
+                                                    <span>@candidate.Category</span>
+                                                    <small class="detail-outfit-status worn"><i></i><strong>In preview outfit</strong></small>
+                                                </div>
+                                                <button type="button" class="button outfit-row-remove" aria-label="Remove @candidate.Title from preview outfit" onclick=@(() => RemoveOutfitItem(candidate))>Remove</button>
+                                                @if (HasWardrobeActionFailureFor(candidate))
+                                                {
+                                                    <div class="detail-action-feedback outfit-row-feedback" role="alert">@_wardrobeActionFailureMessage</div>
+                                                }
+                                            </article>
+                                        }
+                                        @if (wornCandidates.Count != nativeItemCount)
+                                        {
+                                            <div class="detail-action-feedback outfit-unmapped-note" role="status">@($"{nativeItemCount - wornCandidates.Count} worn item(s) are not available in the current eligible wardrobe catalog.")</div>
+                                        }
+                                        <small class="detail-item-boundary">This list reflects the Studio session preview. It is not saved.</small>
+                                    </section>
+                                }
+                            }
+                            else if (ActiveStudioView == "Character")
+                            {
+                                <section class="appearance-controls" aria-label="Character appearance controls">
+                                    <p class="appearance-intro">Adjust this Studio preview. Changes do not alter the outfit list.</p>
+                                    <div class="appearance-control">
+                                        <div class="appearance-control-head"><label>Height</label><strong>@AppearanceHeight.ToString("0.00")</strong></div>
+                                        <AppearanceSliderControl class="appearance-slider appearance-slider-height" aria-label="Body height" AcceptsFocus=@true Min=@(0f) Max=@(1f) Step=@(0.01f) ShowTextEntry=@false Value=@AppearanceHeight OnValueChanged=@OnAppearanceHeightChanged />
+                                    </div>
+                                    <div class="appearance-control appearance-control-unavailable" role="note">
+                                        <div class="appearance-control-head"><span>Age and skin tint</span><strong>Unavailable</strong></div>
+                                        <p>Not supported by the stock Human materials used in this preview.</p>
+                                    </div>
+                                    <div class="appearance-control">
+                                        <div class="appearance-control-head"><label>Eye color</label><strong>@AppearanceEyeColor.ToString("0.00")</strong></div>
+                                        <AppearanceSliderControl class="appearance-slider appearance-slider-eye-color" aria-label="Eye color" AcceptsFocus=@true Min=@(0f) Max=@(1f) Step=@(0.01f) ShowTextEntry=@false Value=@AppearanceEyeColor OnValueChanged=@OnAppearanceEyeColorChanged />
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(_appearanceFeedback))
+                                    {
+                                        <div class="appearance-feedback" role="status" aria-live="polite">@_appearanceFeedback</div>
+                                    }
+                                    <small class="appearance-boundary">Preview only. The current Studio outfit is preserved.</small>
+                                    <button type="button" class="button appearance-reset" onclick=@ResetAppearance>Reset appearance</button>
+                                </section>
                             }
                             else
                             {
-                                <div class="detail-empty"><div class="detail-symbol">+</div>
-                                    @if (ActiveStudioView == "Outfit") { <h3>Outfit tools</h3><p>Saved looks and outfit state are not connected in Build 1.</p> }
-                                    else if (ActiveStudioView == "Character") { <h3>Character options</h3><p>Appearance controls follow the live character stage.</p> }
-                                    else { <h3>Pose library</h3><p>Pose and animation previews are not connected in Build 1.</p> }
-                                </div>
+                                <section class="pose-controls" aria-label="Human preview idle states">
+                                    <p class="pose-intro">Choose an idle state for the Studio preview. The current outfit is preserved.</p>
+                                    <div class="pose-choice-list">
+                                        <button type="button" class="button pose-choice @(_selectedPreviewPoseState == StandardPreviewPoseState ? "selected" : "")" aria-pressed=@(_selectedPreviewPoseState == StandardPreviewPoseState) onclick=@(() => SelectPreviewPose(StandardPreviewPoseState))>Standard idle</button>
+                                        <button type="button" class="button pose-choice @(_selectedPreviewPoseState == StudioPreviewPoseState ? "selected" : "")" aria-pressed=@(_selectedPreviewPoseState == StudioPreviewPoseState) onclick=@(() => SelectPreviewPose(StudioPreviewPoseState))>Studio idle</button>
+                                    </div>
+                                    @if (!string.IsNullOrEmpty(_previewPoseFeedback))
+                                    {
+                                        <div class="pose-feedback" role="status" aria-live="polite">@_previewPoseFeedback</div>
+                                    }
+                                    <small class="pose-boundary">Uses the Human preview's installed idle-state graph.</small>
+                                </section>
                             }
                             <div class="detail-footer"><i></i>PREVIEW ONLY</div>
                         </aside>
@@ -254,6 +353,17 @@
     private bool ScenePreviewActive { get; set; }
     private bool CameraModeOpen { get; set; }
     private CharacterPreviewHost CharacterPreview { get; set; }
+    private ClothingContainer _sessionOutfitContainer = new();
+    private ClothingContainer _appearanceNormalizationContainer = new();
+    private string _appearanceFeedback = string.Empty;
+    private const string StandardPreviewPoseState = "normal";
+    private const string StudioPreviewPoseState = "avatar_menu";
+    private string _selectedPreviewPoseState = StandardPreviewPoseState;
+    private string _previewPoseFeedback = string.Empty;
+    private float AppearanceHeight { get => _sessionOutfitContainer.Height; set => ApplyAppearance(height: value); }
+    private float AppearanceAge { get => _sessionOutfitContainer.Age; set => ApplyAppearance(age: value); }
+    private float AppearanceTint { get => _sessionOutfitContainer.Tint; set => ApplyAppearance(tint: value); }
+    private float AppearanceEyeColor { get => _sessionOutfitContainer.EyeColor; set => ApplyAppearance(eyeColor: value); }
     private WardrobeCategoryGroup SelectedCategoryGroup { get; set; } = WardrobeCategoryGroup.All;
     private string _searchQuery = string.Empty;
     private string SearchQuery
@@ -292,19 +402,210 @@
     private IReadOnlyList<WardrobeBrowseCandidate> _eligibleItems = Array.Empty<WardrobeBrowseCandidate>();
     private IReadOnlyList<WardrobeBrowseCandidate> _visibleCatalogItems = Array.Empty<WardrobeBrowseCandidate>();
     private string _selectedWardrobePath = string.Empty;
+    private string _wardrobeActionFailurePath = string.Empty;
+    private string _wardrobeActionFailureMessage = string.Empty;
+    private bool _isClearingOutfit;
+    private bool _outfitClearFailed;
+    private bool _pendingOutfitFocusRestore;
+    private int? _pendingOutfitRowFocusIndex;
+    private int _pendingOutfitFocusRestoreAttempts;
+    private int _pendingOutfitClearFocusRestoreAttempts;
 
     protected override int BuildHash() => HashCode.Combine(
         HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen),
-        HashCode.Combine(_catalogLoading, _catalogError != null, _eligibleItems.Count, _visibleCatalogItems.Count, _catalogLoadResult?.LoadFailureCount ?? 0, SelectedCategoryGroup, _searchQuery, _selectedWardrobePath));
+        HashCode.Combine(_catalogLoading, _catalogError != null, _eligibleItems.Count, _visibleCatalogItems.Count, _catalogLoadResult?.LoadFailureCount ?? 0, SelectedCategoryGroup, _searchQuery, _selectedWardrobePath),
+        GetSelectedItemOutfitStateHash(),
+        HashCode.Combine(GetNativeOutfitStateHash(), GetAppearanceStateHash(), GetPreviewPoseStateHash()));
 
-    protected override void OnTreeFirstBuilt()
+
+    protected override void OnTreeBuilt()
     {
-        base.OnTreeFirstBuilt();
-        if (_catalogLoadStarted || _catalogLoadTask != null)
+        base.OnTreeBuilt();
+        if (CharacterPreview != null && !CharacterPreview.IsDeleting)
+        {
+            var outfitAttached = CharacterPreview.AttachOutfitContainer(_sessionOutfitContainer);
+            if (!outfitAttached)
+            {
+                Log.Warning("SkinStudio could not attach the session outfit to its preview host.");
+                if (!string.Equals(_selectedPreviewPoseState, StandardPreviewPoseState, StringComparison.Ordinal))
+                    _previewPoseFeedback = "The character preview is unavailable; the selected idle state could not be applied.";
+            }
+            else if (!string.Equals(_selectedPreviewPoseState, StandardPreviewPoseState, StringComparison.Ordinal))
+            {
+                _previewPoseFeedback = CharacterPreview.TrySetPreviewPose(_selectedPreviewPoseState)
+                    ? string.Empty
+                    : "This idle state is not available in the current Human preview.";
+            }
+        }
+
+        ScheduleOutfitFocusRestoreAfterRowRemoval();
+    }
+
+    private void ScheduleOutfitFocusRestoreAfterRowRemoval()
+    {
+        if (!_pendingOutfitFocusRestore)
             return;
 
         var ownerPanel = Panel;
         if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        ownerPanel.InvokeOnce("restore-outfit-row-focus", 0.05f, RestoreOutfitFocusAfterRowRemoval);
+    }
+
+    private void RestoreOutfitFocusAfterRowRemoval()
+    {
+        if (!_pendingOutfitFocusRestore)
+            return;
+
+        if (ActiveSection != "studio" || ActiveStudioView != "Outfit")
+        {
+            _pendingOutfitFocusRestore = false;
+            _pendingOutfitRowFocusIndex = null;
+            _pendingOutfitFocusRestoreAttempts = 0;
+            return;
+        }
+
+        var removedRowIndex = _pendingOutfitRowFocusIndex;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+        {
+            _pendingOutfitFocusRestore = false;
+            _pendingOutfitRowFocusIndex = null;
+            _pendingOutfitFocusRestoreAttempts = 0;
+            return;
+        }
+
+        var removeButtons = new List<Panel>();
+        Panel outfitTab = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (descendant.HasClass("outfit-row-remove") && descendant.AcceptsFocus)
+                removeButtons.Add(descendant);
+            else if (descendant.HasClass("outfit-view-tab") && descendant.AcceptsFocus)
+                outfitTab = descendant;
+        }
+
+        if (removedRowIndex.HasValue && removeButtons.Count > 0)
+        {
+            var nextIndex = Math.Min(removedRowIndex.Value, removeButtons.Count - 1);
+            var nextRemoveButton = removeButtons[nextIndex];
+            nextRemoveButton.Focus();
+            if (nextRemoveButton.HasFocus && ReferenceEquals(Sandbox.UI.InputFocus.Current, nextRemoveButton))
+            {
+                _pendingOutfitFocusRestore = false;
+                _pendingOutfitRowFocusIndex = null;
+                _pendingOutfitFocusRestoreAttempts = 0;
+                return;
+            }
+
+            if (_pendingOutfitFocusRestoreAttempts == 0)
+            {
+                _pendingOutfitFocusRestoreAttempts = 1;
+                ownerPanel.InvokeOnce("restore-outfit-row-focus", 0.15f, RestoreOutfitFocusAfterRowRemoval);
+                return;
+            }
+        }
+
+        outfitTab?.Focus();
+        if (outfitTab is null || !outfitTab.HasFocus || !ReferenceEquals(Sandbox.UI.InputFocus.Current, outfitTab))
+            Log.Warning("SkinStudio could not restore keyboard focus after removing an Outfit row.");
+
+        _pendingOutfitFocusRestore = false;
+        _pendingOutfitRowFocusIndex = null;
+        _pendingOutfitFocusRestoreAttempts = 0;
+    }
+
+    private void RestoreOutfitFocusAfterClear(Panel ownerPanel)
+    {
+        if (ownerPanel is null || ownerPanel.IsDeleting || !ReferenceEquals(Panel, ownerPanel)
+            || ActiveSection != "studio" || ActiveStudioView != "Outfit")
+            return;
+
+        var currentFocus = Sandbox.UI.InputFocus.Current;
+        if (currentFocus is not null && currentFocus.AcceptsFocus && !currentFocus.IsDeleting)
+        {
+            foreach (var descendant in ownerPanel.Descendants)
+            {
+                if (ReferenceEquals(descendant, currentFocus))
+                {
+                    _pendingOutfitClearFocusRestoreAttempts = 0;
+                    return;
+                }
+            }
+        }
+
+        Panel clearButton = null;
+        Panel outfitTab = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (descendant.HasClass("outfit-clear") && descendant.AcceptsFocus)
+                clearButton = descendant;
+            else if (descendant.HasClass("outfit-view-tab") && descendant.AcceptsFocus)
+                outfitTab = descendant;
+        }
+
+        var focusTarget = clearButton ?? outfitTab;
+        if (focusTarget is not null)
+            focusTarget.Focus();
+
+        if (focusTarget is not null && focusTarget.HasFocus
+            && ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+        {
+            _pendingOutfitClearFocusRestoreAttempts = 0;
+            return;
+        }
+
+        if (_pendingOutfitClearFocusRestoreAttempts == 0)
+        {
+            _pendingOutfitClearFocusRestoreAttempts = 1;
+            ownerPanel.InvokeOnce("restore-outfit-clear-focus", 0.15f, () => RestoreOutfitFocusAfterClear(ownerPanel));
+            return;
+        }
+
+        _pendingOutfitClearFocusRestoreAttempts = 0;
+        if (focusTarget is null || !focusTarget.HasFocus
+            || !ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+            Log.Warning("SkinStudio could not restore keyboard focus after clearing the Outfit.");
+    }
+
+    protected override void OnTreeFirstBuilt()
+    {
+        base.OnTreeFirstBuilt();
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        var focusedPanel = Sandbox.UI.InputFocus.Current;
+        var focusAlreadyInShell = false;
+        for (var ancestor = focusedPanel; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ReferenceEquals(ancestor, ownerPanel))
+            {
+                focusAlreadyInShell = true;
+                break;
+            }
+        }
+
+        if (!focusAlreadyInShell)
+        {
+            Sandbox.UI.Panel initialNavigationButton = null;
+            foreach (var descendant in ownerPanel.Descendants)
+            {
+                if (!descendant.HasClass("nav-button") || !descendant.AcceptsFocus)
+                    continue;
+
+                initialNavigationButton = descendant;
+                break;
+            }
+
+            if (initialNavigationButton is null || !initialNavigationButton.Focus())
+                Log.Warning("SkinStudio could not set keyboard focus to its initial Studio navigation button.");
+        }
+
+        if (_catalogLoadStarted || _catalogLoadTask != null)
             return;
 
         _catalogLoadStarted = true;
@@ -401,6 +702,7 @@
         }
 
         _selectedWardrobePath = string.Empty;
+        ClearWardrobeActionFeedback();
     }
 
     private bool IsWardrobeItemSelected( string path )
@@ -425,13 +727,345 @@
     private void ToggleWardrobeItemSelection( string path )
     {
         _selectedWardrobePath = IsWardrobeItemSelected( path ) ? string.Empty : path;
+        ClearWardrobeActionFeedback();
         StateHasChanged();
     }
 
     private void ClearWardrobeItemSelection()
     {
         _selectedWardrobePath = string.Empty;
+        ClearWardrobeActionFeedback();
         StateHasChanged();
+    }
+
+    private bool IsCurrentSelectedWardrobeCandidate( WardrobeBrowseCandidate candidate )
+    {
+        if ( candidate is null || ActiveSection != "studio" || ActiveStudioView != "Wardrobe" )
+            return false;
+
+        var selectedCandidate = GetSelectedVisibleWardrobeCandidate();
+        return selectedCandidate is not null
+            && string.Equals( selectedCandidate.Path, candidate.Path, StringComparison.Ordinal );
+    }
+
+    private void ActivateWardrobeItemAction( WardrobeBrowseCandidate candidate )
+    {
+        if ( candidate is null || !IsCurrentSelectedWardrobeCandidate( candidate ) )
+            return;
+
+        if ( CharacterPreview is not null && !CharacterPreview.IsDeleting && CharacterPreview.IsWearing( candidate ) )
+            RemoveWardrobeItem( candidate );
+        else
+            TryOnWardrobeItem( candidate );
+    }
+
+    private void TryOnWardrobeItem( WardrobeBrowseCandidate candidate )
+    {
+        if ( _isClearingOutfit || !IsCurrentSelectedWardrobeCandidate( candidate ) )
+            return;
+
+        ClearWardrobeActionFeedback();
+
+        if ( CharacterPreview is null || CharacterPreview.IsDeleting )
+        {
+            Log.Warning( "SkinStudio could not try on the selected clothing because the preview is unavailable." );
+            SetWardrobeActionFailure( candidate, "The preview is unavailable. Wait for it to load, then try again." );
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            CharacterPreview.TryWear( candidate );
+            if ( !CharacterPreview.IsWearing( candidate ) )
+                SetWardrobeActionFailure( candidate, "This item was not added to the preview outfit. Try again or choose another item." );
+        }
+        catch ( Exception exception )
+        {
+            Log.Warning( $"SkinStudio try-on failed for '{candidate.Title}': {exception}" );
+            SetWardrobeActionFailure( candidate, "Try On encountered an error. Check the outfit status and try again." );
+        }
+
+        StateHasChanged();
+    }
+
+    private void RemoveWardrobeItem( WardrobeBrowseCandidate candidate )
+    {
+        if ( !IsCurrentSelectedWardrobeCandidate( candidate ) )
+            return;
+
+        RemoveWornWardrobeCandidate( candidate );
+    }
+
+    private void RemoveOutfitItem( WardrobeBrowseCandidate candidate )
+    {
+        if ( ActiveSection != "studio" || ActiveStudioView != "Outfit" || !IsCurrentEligibleWardrobeCandidate( candidate ) )
+            return;
+
+        var wornCandidates = GetWornWardrobeCandidates();
+        int? rowIndex = null;
+        for ( var index = 0; index < wornCandidates.Count; index++ )
+        {
+            if ( string.Equals( wornCandidates[index].Path, candidate.Path, StringComparison.Ordinal ) )
+            {
+                rowIndex = index;
+                break;
+            }
+        }
+
+        RemoveWornWardrobeCandidate( candidate, restoreOutfitFocus: true, outfitRowIndex: rowIndex );
+    }
+
+    private void RemoveWornWardrobeCandidate( WardrobeBrowseCandidate candidate, bool restoreOutfitFocus = false, int? outfitRowIndex = null )
+    {
+        if ( _isClearingOutfit )
+            return;
+
+        ClearWardrobeActionFeedback();
+
+        if ( CharacterPreview is null || CharacterPreview.IsDeleting )
+        {
+            Log.Warning( "SkinStudio could not remove the selected clothing because the preview is unavailable." );
+            SetWardrobeActionFailure( candidate, "The preview is unavailable. Wait for it to load, then try again." );
+            StateHasChanged();
+            return;
+        }
+
+        try
+        {
+            if ( !CharacterPreview.IsWearing( candidate ) )
+            {
+                SetWardrobeActionFailure( candidate, "This item is no longer in the preview outfit. Check its status and try again." );
+            }
+            else
+            {
+                CharacterPreview.TryRemove( candidate );
+                if ( CharacterPreview.IsWearing( candidate ) )
+                {
+                    SetWardrobeActionFailure( candidate, "This item remains in the preview outfit. Check its status and try again." );
+                }
+                else if ( restoreOutfitFocus )
+                {
+                    _pendingOutfitFocusRestore = true;
+                    _pendingOutfitRowFocusIndex = outfitRowIndex;
+                    _pendingOutfitFocusRestoreAttempts = 0;
+                }
+            }
+        }
+        catch ( Exception exception )
+        {
+            Log.Warning( $"SkinStudio removal failed for '{candidate.Title}': {exception}" );
+            SetWardrobeActionFailure( candidate, "Remove encountered an error. Check the outfit status and try again." );
+        }
+
+        StateHasChanged();
+    }
+
+    private async void ClearPreviewOutfit()
+    {
+        if ( _isClearingOutfit || ActiveSection != "studio" || ActiveStudioView != "Outfit" || GetNativeOutfitItemCount() == 0 )
+            return;
+
+        var owner = Panel;
+        var preview = CharacterPreview;
+        if ( owner is null || owner.IsDeleting || preview is null || preview.IsDeleting )
+            return;
+
+        _isClearingOutfit = true;
+        _pendingOutfitClearFocusRestoreAttempts = 0;
+        ClearWardrobeActionFeedback();
+        var failed = false;
+        try
+        {
+            StateHasChanged();
+            await preview.ResetOutfitAsync();
+            failed = GetNativeOutfitItemCount() != 0;
+        }
+        catch ( Exception exception )
+        {
+            failed = true;
+            Log.Warning( $"SkinStudio could not clear the preview outfit: {exception}" );
+        }
+        finally
+        {
+            _isClearingOutfit = false;
+            if ( !owner.IsDeleting && ReferenceEquals( Panel, owner ) )
+            {
+                _outfitClearFailed = failed && ReferenceEquals( CharacterPreview, preview ) && !preview.IsDeleting;
+                StateHasChanged();
+
+                if ( ActiveSection == "studio" && ActiveStudioView == "Outfit" )
+                    owner.InvokeOnce( "restore-outfit-clear-focus", 0.05f, () => RestoreOutfitFocusAfterClear( owner ) );
+            }
+        }
+    }
+
+    private bool IsCurrentEligibleWardrobeCandidate( WardrobeBrowseCandidate candidate )
+    {
+        if ( candidate is null )
+            return false;
+
+        foreach ( var eligibleCandidate in _eligibleItems )
+        {
+            if ( ReferenceEquals( eligibleCandidate, candidate ) )
+                return true;
+        }
+
+        return false;
+    }
+
+    private List<WardrobeBrowseCandidate> GetWornWardrobeCandidates()
+    {
+        var wornCandidates = new List<WardrobeBrowseCandidate>();
+        if ( CharacterPreview is null || CharacterPreview.IsDeleting )
+            return wornCandidates;
+
+        foreach ( var candidate in _eligibleItems )
+        {
+            if ( CharacterPreview.IsWearing( candidate ) )
+                wornCandidates.Add( candidate );
+        }
+
+        return wornCandidates;
+    }
+
+    private int GetNativeOutfitItemCount()
+    {
+        return _sessionOutfitContainer?.Clothing?.Count ?? 0;
+    }
+
+    private int GetAppearanceStateHash()
+    {
+        return HashCode.Combine(
+            _sessionOutfitContainer.Height,
+            _sessionOutfitContainer.Age,
+            _sessionOutfitContainer.Tint,
+            _sessionOutfitContainer.EyeColor,
+            _appearanceFeedback);
+    }
+
+    private int GetPreviewPoseStateHash()
+    {
+        return HashCode.Combine(_selectedPreviewPoseState, _previewPoseFeedback);
+    }
+    private int GetNativeOutfitStateHash()
+    {
+        var hash = new HashCode();
+        var previewAvailable = CharacterPreview is not null && !CharacterPreview.IsDeleting;
+        hash.Add( _isClearingOutfit );
+        hash.Add( _outfitClearFailed );
+        hash.Add( previewAvailable );
+        hash.Add( GetNativeOutfitItemCount() );
+
+        if ( previewAvailable )
+        {
+            foreach ( var candidate in _eligibleItems )
+            {
+                if ( CharacterPreview.IsWearing( candidate ) )
+                    hash.Add( candidate.Path, StringComparer.Ordinal );
+            }
+        }
+
+        return hash.ToHashCode();
+    }
+
+    private void ClearWardrobeActionFeedback()
+    {
+        _outfitClearFailed = false;
+        _wardrobeActionFailurePath = string.Empty;
+        _wardrobeActionFailureMessage = string.Empty;
+    }
+
+    private void SetWardrobeActionFailure( WardrobeBrowseCandidate candidate, string message )
+    {
+        _wardrobeActionFailurePath = candidate?.Path ?? string.Empty;
+        _wardrobeActionFailureMessage = message ?? string.Empty;
+    }
+
+    private bool HasWardrobeActionFailureFor( WardrobeBrowseCandidate candidate )
+    {
+        return candidate is not null
+            && !string.IsNullOrEmpty( _wardrobeActionFailureMessage )
+            && string.Equals( _wardrobeActionFailurePath, candidate.Path, StringComparison.Ordinal );
+    }
+
+    private int GetSelectedItemOutfitStateHash()
+    {
+        var candidate = GetSelectedVisibleWardrobeCandidate();
+        var previewAvailable = CharacterPreview is not null && !CharacterPreview.IsDeleting;
+        var isWearing = previewAvailable && candidate is not null && CharacterPreview.IsWearing( candidate );
+        return HashCode.Combine( _wardrobeActionFailurePath, _wardrobeActionFailureMessage, previewAvailable, isWearing );
+    }
+
+    private (string ClassName, string Text, bool IsWorn) GetWardrobeOutfitStatus( WardrobeBrowseCandidate candidate )
+    {
+        if ( candidate is null || CharacterPreview is null || CharacterPreview.IsDeleting )
+            return ( "unavailable", "Preview outfit status unavailable", false );
+
+        var isWorn = CharacterPreview.IsWearing( candidate );
+        return isWorn
+            ? ( "worn", "In preview outfit", true )
+            : ( "not-worn", "Not in preview outfit", false );
+    }
+
+    private void OnAppearanceHeightChanged( float value ) => ApplyAppearance( height: value );
+    private void OnAppearanceEyeColorChanged( float value ) => ApplyAppearance( eyeColor: value );
+
+    private void ApplyAppearance(float? height = null, float? age = null, float? tint = null, float? eyeColor = null)
+    {
+        var current = _sessionOutfitContainer;
+        var normalized = _appearanceNormalizationContainer;
+        normalized.Height = current.Height;
+        normalized.Age = current.Age;
+        normalized.Tint = current.Tint;
+        normalized.EyeColor = current.EyeColor;
+
+        if (height.HasValue) normalized.Height = Math.Clamp(height.Value, 0f, 1f);
+        if (age.HasValue) normalized.Age = Math.Clamp(age.Value, 0f, 1f);
+        if (tint.HasValue) normalized.Tint = Math.Clamp(tint.Value, 0f, 1f);
+        if (eyeColor.HasValue) normalized.EyeColor = Math.Clamp(eyeColor.Value, 0f, 1f);
+
+        // Use the engine's native limits on this empty scratch container. The session outfit list is never normalized or replaced here.
+        normalized.Normalize();
+        current.Height = normalized.Height;
+        current.Age = normalized.Age;
+        current.Tint = normalized.Tint;
+        current.EyeColor = normalized.EyeColor;
+
+        if (CharacterPreview is not null && !CharacterPreview.IsDeleting)
+        {
+            _appearanceFeedback = CharacterPreview.RefreshAppearance()
+                ? string.Empty
+                : "The character preview could not apply the latest appearance settings.";
+        }
+        else
+        {
+            _appearanceFeedback = "Appearance settings will apply when the character preview is available.";
+        }
+
+        StateHasChanged();
+    }
+
+    private void SelectPreviewPose(string state)
+    {
+        if (state != StandardPreviewPoseState && state != StudioPreviewPoseState)
+            return;
+
+        if (CharacterPreview is null || CharacterPreview.IsDeleting || !CharacterPreview.TrySetPreviewPose(state))
+        {
+            _previewPoseFeedback = "This idle state is not available in the current Human preview.";
+            StateHasChanged();
+            return;
+        }
+
+        _selectedPreviewPoseState = state;
+        _previewPoseFeedback = string.Empty;
+        StateHasChanged();
+    }
+    private void ResetAppearance()
+    {
+        var defaults = new ClothingContainer();
+        ApplyAppearance(defaults.Height, defaults.Age, defaults.Tint, defaults.EyeColor);
     }
 
     private void SelectSection(string section)

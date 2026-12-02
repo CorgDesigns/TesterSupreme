@@ -1,5 +1,7 @@
 using System;
+using System.Threading.Tasks;
 using Sandbox;
+using SkinStudio.Wardrobe;
 
 namespace Sandbox.UI;
 
@@ -9,6 +11,9 @@ namespace Sandbox.UI;
 public sealed class CharacterPreviewHost : Panel
 {
 	private const string HumanModelPath = "models/citizen_human/human.vmdl";
+	private const string HumanIdleParameterName = "special_idle_states";
+	private const string StandardIdleState = "normal";
+	private const string StudioIdleState = "avatar_menu";
 	private const float PreviewDefaultCameraDistance = 200f;
 	private const float PreviewCameraVerticalFieldOfView = 25f;
 	private const float OrbitDegreesPerPixel = 0.25f;
@@ -22,6 +27,8 @@ public sealed class CharacterPreviewHost : Panel
 	private Panel _unavailableOverlay;
 	private GameObject _humanObject;
 	private SkinnedModelRenderer _humanRenderer;
+	private ClothingContainer _outfitContainer;
+	private Dresser _outfitDresser;
 	private CameraComponent _previewCamera;
 	private DirectionalLight _previewLight;
 	private AmbientLight _previewAmbientLight;
@@ -34,6 +41,8 @@ public sealed class CharacterPreviewHost : Panel
 	private float _humanModelHeight = PreviewDefaultCameraDistance;
 	private float _lastPointerX;
 	private bool _isOrbiting;
+	private string _appliedPreviewPoseState;
+	private string _lastUnavailablePreviewPoseState;
 
 	/// <summary>
 	/// The scene owned by this host's ScenePanel. Preview objects belong here,
@@ -55,6 +64,189 @@ public sealed class CharacterPreviewHost : Panel
 		_cameraDistance = PreviewDefaultCameraDistance;
 		_previewTargetPivot = _characterOrbitCenter;
 		UpdateCameraOrbit();
+	}
+
+	/// <summary>
+	/// Attaches this preview's Manual Dresser to the session-owned native outfit list.
+	/// A replacement preview host can therefore render the same outfit without retaining old scene objects.
+	/// </summary>
+	public bool AttachOutfitContainer( ClothingContainer container )
+	{
+		if ( container is null || _humanRenderer is null || !_humanRenderer.IsValid
+			|| _outfitDresser is null || !_outfitDresser.IsValid )
+			return false;
+
+		if ( ReferenceEquals( _outfitContainer, container )
+			&& ReferenceEquals( _outfitDresser.Clothing, container.Clothing ) )
+			return true;
+
+		_outfitDresser.Clothing = container.Clothing;
+		if ( !ReferenceEquals( _outfitDresser.Clothing, container.Clothing ) )
+			return false;
+
+		_outfitContainer = container;
+		if ( !RefreshAppearance() )
+		{
+			_outfitContainer = null;
+			return false;
+		}
+
+		if ( container.Clothing.Count > 0 )
+			_outfitDresser.Apply( container );
+
+		return true;
+	}
+
+	/// <summary>
+	/// Applies the session container's appearance values to the existing Human and clothing renderers.
+	/// This updates appearance only; outfit membership and clothing renderers are not rebuilt.
+	/// </summary>
+	public bool RefreshAppearance()
+	{
+		if ( _humanRenderer is null || !_humanRenderer.IsValid
+			|| _outfitDresser is null || !_outfitDresser.IsValid
+			|| _outfitContainer is null || _outfitContainer.Clothing is null
+			|| !ReferenceEquals( _outfitDresser.Clothing, _outfitContainer.Clothing ) )
+			return false;
+
+		try
+		{
+			_outfitDresser.UpdateAppearance( _outfitContainer );
+			return true;
+		}
+		catch ( Exception exception )
+		{
+			Log.Warning( $"SkinStudio could not update preview appearance: {exception}" );
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Selects one of the idle-state IDs declared by the installed Human animation graph.
+	/// Returns false when the renderer or parameter is unavailable.
+	/// </summary>
+	public bool TrySetPreviewPose( string state )
+	{
+		if ( _humanRenderer is null || !_humanRenderer.IsValid
+			|| ( state != StandardIdleState && state != StudioIdleState ) )
+			return false;
+
+		if ( string.Equals( _appliedPreviewPoseState, state, StringComparison.Ordinal ) )
+			return true;
+
+		try
+		{
+			var animation = _humanRenderer.Animation;
+			if ( animation.IsValid )
+			{
+				if ( !animation.Parameters.TrySet( HumanIdleParameterName, state ) )
+				{
+					if ( !string.Equals( _lastUnavailablePreviewPoseState, state, StringComparison.Ordinal ) )
+						Log.Warning( $"SkinStudio could not select Human preview idle state '{state}'." );
+
+					_lastUnavailablePreviewPoseState = state;
+					return false;
+				}
+			}
+			else
+			{
+				// The installed Human uses a legacy graph which is exposed only through SceneModel.AnimationGraph.
+				// The AnimationAccessor remains invalid for this graph, so keep this deprecated API use narrowly scoped.
+#pragma warning disable CS0618
+				var legacyGraph = _humanRenderer.SceneModel?.AnimationGraph;
+#pragma warning restore CS0618
+				if ( legacyGraph is null || legacyGraph.IsError
+					|| legacyGraph.GetParameterType( HumanIdleParameterName ) != typeof( byte ) )
+				{
+					if ( !string.Equals( _lastUnavailablePreviewPoseState, state, StringComparison.Ordinal ) )
+						Log.Warning( $"SkinStudio could not select Human preview idle state '{state}'." );
+
+					_lastUnavailablePreviewPoseState = state;
+					return false;
+				}
+
+#pragma warning disable CS0618
+				_humanRenderer.Set( HumanIdleParameterName, state );
+#pragma warning restore CS0618
+			}
+
+			_appliedPreviewPoseState = state;
+			_lastUnavailablePreviewPoseState = null;
+			return true;
+		}
+		catch ( Exception exception )
+		{
+			if ( !string.Equals( _lastUnavailablePreviewPoseState, state, StringComparison.Ordinal ) )
+				Log.Warning( $"SkinStudio could not select Human preview idle state '{state}': {exception}" );
+
+			_lastUnavailablePreviewPoseState = state;
+			return false;
+		}
+	}
+
+	/// <summary>
+	/// Reports membership from the shared Studio session outfit container.
+	/// Candidates come from the already-loaded, eligible wardrobe projection.
+	/// </summary>
+	public bool IsWearing( WardrobeBrowseCandidate candidate )
+	{
+		return TryGetValidClothing( candidate, out var clothing ) && _outfitContainer.Has( clothing );
+	}
+
+	/// <summary>
+	/// Adds and applies one already-loaded eligible wardrobe candidate.
+	/// Returns false when the candidate is invalid or is already in the outfit.
+	/// </summary>
+	public bool TryWear( WardrobeBrowseCandidate candidate )
+	{
+		if ( !TryGetValidClothing( candidate, out var clothing ) || _outfitContainer.Has( clothing ) )
+			return false;
+
+		_outfitContainer.Add( clothing );
+		_outfitDresser.Apply( _outfitContainer );
+		return true;
+	}
+
+	/// <summary>
+	/// Removes and reapplies one candidate only when it is currently worn.
+	/// </summary>
+	public bool TryRemove( WardrobeBrowseCandidate candidate )
+	{
+		if ( !TryGetValidClothing( candidate, out var clothing ) || !_outfitContainer.Has( clothing ) )
+			return false;
+
+		_outfitContainer.Toggle( clothing );
+		_outfitDresser.Apply( _outfitContainer );
+		return true;
+	}
+
+	/// <summary>
+	/// Clears native membership and reapplies the base preview appearance.
+	/// </summary>
+	public async Task ResetOutfitAsync()
+	{
+		if ( _outfitContainer is null || _outfitDresser is null || !_outfitDresser.IsValid )
+			return;
+
+		_outfitContainer.Clothing.Clear();
+		_outfitDresser.Clear();
+		await _outfitDresser.Apply();
+	}
+
+	private bool TryGetValidClothing( WardrobeBrowseCandidate candidate, out Clothing clothing )
+	{
+		clothing = null;
+
+		if ( candidate is null || string.IsNullOrWhiteSpace( candidate.Path ) || _outfitContainer is null
+			|| _outfitDresser is null || !_outfitDresser.IsValid )
+			return false;
+
+		var nativeClothing = candidate.NativeClothing;
+		if ( nativeClothing is null || !nativeClothing.IsValid || nativeClothing.IsError )
+			return false;
+
+		clothing = nativeClothing;
+		return true;
 	}
 
 	public CharacterPreviewHost()
@@ -120,6 +312,25 @@ public sealed class CharacterPreviewHost : Panel
 			return;
 		}
 
+		try
+		{
+			_outfitDresser = Dresser.GetOrCreate( _humanRenderer );
+			_outfitDresser.Source = Dresser.ClothingSource.Manual;
+			_outfitDresser.ApplyHeightScale = true;
+		}
+		catch ( Exception )
+		{
+			if ( _humanObject?.IsValid == true )
+				_humanObject.Destroy();
+
+			_humanObject = null;
+			_humanRenderer = null;
+			_outfitContainer = null;
+			_outfitDresser = null;
+			ShowUnavailableState();
+			return;
+		}
+
 		var humanBounds = humanModel.Bounds;
 		_characterOrbitCenter = humanBounds.Center;
 		_previewTargetPivot = _characterOrbitCenter;
@@ -158,6 +369,17 @@ public sealed class CharacterPreviewHost : Panel
 		ambientObject.Name = "SkinStudioPreviewAmbientLight";
 		_previewAmbientLight = ambientObject.Components.Create<AmbientLight>();
 		_previewAmbientLight.Color = new Color( 0.18f, 0.20f, 0.22f, 1.0f );
+	}
+
+	public override void OnDeleted()
+	{
+		if ( _outfitDresser is not null && _outfitDresser.IsValid )
+			_outfitDresser.Clear();
+
+		_outfitContainer = null;
+		_outfitDresser = null;
+
+		base.OnDeleted();
 	}
 
 	protected override void OnMouseDown( MousePanelEvent e )
@@ -263,9 +485,12 @@ public sealed class CharacterPreviewHost : Panel
 		if ( _previewCamera is null || !_previewCamera.IsValid )
 			return;
 
-		// Keep the camera's orbit path centered on the character even when zoom has
-		// shifted the look target toward a feature under the pointer.
-		var cameraPosition = _characterOrbitCenter + Rotation.FromYaw( _orbitYawDegrees ) * new Vector3( _cameraDistance, 0, 0 );
+		// Follow the zoom target vertically so face close-ups stay near a frontal angle.
+		// Keep horizontal orbit centered on the character independently of target offset.
+		var targetVerticalOffset = _previewTargetPivot.z - _characterOrbitCenter.z;
+		var cameraPosition = _characterOrbitCenter
+			+ Rotation.FromYaw( _orbitYawDegrees ) * new Vector3( _cameraDistance, 0, 0 )
+			+ new Vector3( 0, 0, targetVerticalOffset );
 		var cameraObject = _previewCamera.GameObject;
 		cameraObject.WorldPosition = cameraPosition;
 		cameraObject.WorldRotation = Rotation.LookAt( _previewTargetPivot - cameraPosition );
