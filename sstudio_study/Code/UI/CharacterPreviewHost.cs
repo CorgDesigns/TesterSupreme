@@ -15,6 +15,13 @@ public sealed class CharacterPreviewHost : Panel
 	private const string StandardIdleState = "normal";
 	private const string StudioIdleState = "avatar_menu";
 	private const float PreviewDefaultCameraDistance = 200f;
+	private const float PreviewFrameMinimumAspect = 1.1761f;
+	private const float PreviewFrameIntermediateAspect = 1.24899f;
+	private const float PreviewFrameMaximumAspect = 1.3817f;
+	private const float PreviewFrameDistanceAtMinimumAspect = 125f;
+	private const float PreviewFrameDistanceAtIntermediateAspect = 132.3f;
+	private const float PreviewFrameDistanceAtMaximumAspect = 140f;
+	private const float PreviewFrameTargetOffsetByModelHeight = 0.004f;
 	private const float PreviewCameraVerticalFieldOfView = 25f;
 	private const float OrbitDegreesPerPixel = 0.25f;
 	private const float OrbitFullTurnDegrees = 360f;
@@ -61,9 +68,49 @@ public sealed class CharacterPreviewHost : Panel
 	{
 		_isOrbiting = false;
 		_orbitYawDegrees = 0f;
-		_cameraDistance = PreviewDefaultCameraDistance;
-		_previewTargetPivot = _characterOrbitCenter;
+		_cameraDistance = GetFrameCameraDistanceForCurrentAspect();
+		_previewTargetPivot = _characterOrbitCenter
+			- new Vector3( 0f, 0f, _humanModelHeight * PreviewFrameTargetOffsetByModelHeight );
 		UpdateCameraOrbit();
+	}
+
+	/// <summary>
+	/// Uses the preview host's current aspect to select the calibrated Frame distance.
+	/// This is called only by FrameCharacter; it does not change startup or wheel zoom behavior.
+	/// </summary>
+	private float GetFrameCameraDistanceForCurrentAspect()
+	{
+		var previewRect = Box.Rect;
+		if ( previewRect.Height <= 0f )
+			return PreviewDefaultCameraDistance;
+
+		var previewAspect = previewRect.Width / previewRect.Height;
+		if ( !float.IsFinite( previewAspect ) || previewAspect <= 0f )
+			return PreviewDefaultCameraDistance;
+
+		float frameDistance;
+		if ( previewAspect <= PreviewFrameIntermediateAspect )
+		{
+			var aspectRange = PreviewFrameIntermediateAspect - PreviewFrameMinimumAspect;
+			var frameProgress = Math.Clamp(
+				( previewAspect - PreviewFrameMinimumAspect ) / aspectRange,
+				0f,
+				1f );
+			frameDistance = PreviewFrameDistanceAtMinimumAspect
+				+ ( PreviewFrameDistanceAtIntermediateAspect - PreviewFrameDistanceAtMinimumAspect ) * frameProgress;
+		}
+		else
+		{
+			var aspectRange = PreviewFrameMaximumAspect - PreviewFrameIntermediateAspect;
+			var frameProgress = Math.Clamp(
+				( previewAspect - PreviewFrameIntermediateAspect ) / aspectRange,
+				0f,
+				1f );
+			frameDistance = PreviewFrameDistanceAtIntermediateAspect
+				+ ( PreviewFrameDistanceAtMaximumAspect - PreviewFrameDistanceAtIntermediateAspect ) * frameProgress;
+		}
+
+		return Math.Clamp( frameDistance, _minimumCameraDistance, _maximumCameraDistance );
 	}
 
 	/// <summary>

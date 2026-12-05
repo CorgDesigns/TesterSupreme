@@ -148,11 +148,30 @@
 
                         <section class="preview-column">
                             <div class="preview-stage panel">
-                                <div class="stage-topline"><span class="eyebrow">CHARACTER PREVIEW</span><span class="status-pill muted">PREVIEW STAGE</span></div>
+                                <div class="stage-topline"><span class="eyebrow">CHARACTER PREVIEW</span><span class="capture-feedback @(_captureFeedbackIsError ? "error" : "")" role="status" aria-live="polite">@_captureFeedback</span><span class="status-pill muted">PREVIEW STAGE</span></div>
                                 <div class="stage-backdrop">
                                     <div class="preview-engine-host"><CharacterPreviewHost @ref="CharacterPreview" /></div>
+                                    @if (_capturedPreviewTexture is not null)
+                                    {
+                                        <div class="capture-result-layer" role="group" aria-label="Captured preview stage">
+                                            <TexturePreview class="capture-result-image" Texture="@_capturedPreviewTexture" Zoom="@(0f)" />
+                                            <span class="capture-result-metadata">@_captureMetadata</span>
+                                        </div>
+                                    }
                                 </div>
-                                <div class="stage-controls"><span class="eyebrow">PREVIEW</span><span class="button gesture-hint">Left-drag to rotate</span><span class="button gesture-hint">Scroll over a feature to zoom</span><button class="button" onclick=@FramePreview>Frame</button><span class="spacer"></span><small>STUDIO / SHELL</small></div>
+                                <div class="stage-controls">
+                                    <span class="eyebrow">PREVIEW</span>
+                                    <span class="button gesture-hint">Left-drag to rotate</span>
+                                    <span class="button gesture-hint">Scroll over a feature to zoom</span>
+                                    <button class="button" onclick=@FramePreview>Frame</button>
+                                    <button type="button" class="button capture-button" aria-label="Capture preview stage" onclick=@CapturePreviewStage>Capture</button>
+                                    @if (_capturedPreviewTexture is not null)
+                                    {
+                                        <button type="button" class="button capture-return-button" aria-label="Return to live preview" onclick=@ReturnToLivePreview>Return to live preview</button>
+                                    }
+                                    <span class="spacer"></span>
+                                    <small>STUDIO / SHELL</small>
+                                </div>
                             </div>
                         </section>
 
@@ -360,6 +379,12 @@
     private const string StudioPreviewPoseState = "avatar_menu";
     private string _selectedPreviewPoseState = StandardPreviewPoseState;
     private string _previewPoseFeedback = string.Empty;
+    private string _captureFeedback = string.Empty;
+    private bool _captureFeedbackIsError;
+    private bool _captureRenderedOnce;
+    private Texture _capturedPreviewTexture;
+    private string _captureMetadata = string.Empty;
+    private int _captureRevision;
     private float AppearanceHeight { get => _sessionOutfitContainer.Height; set => ApplyAppearance(height: value); }
     private float AppearanceAge { get => _sessionOutfitContainer.Age; set => ApplyAppearance(age: value); }
     private float AppearanceTint { get => _sessionOutfitContainer.Tint; set => ApplyAppearance(tint: value); }
@@ -410,9 +435,11 @@
     private int? _pendingOutfitRowFocusIndex;
     private int _pendingOutfitFocusRestoreAttempts;
     private int _pendingOutfitClearFocusRestoreAttempts;
+    private bool _pendingCaptureReturnFocusRestore;
+    private int _pendingCaptureReturnFocusRestoreAttempts;
 
     protected override int BuildHash() => HashCode.Combine(
-        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen),
+        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen, HashCode.Combine(_captureFeedback, _captureFeedbackIsError, _captureRenderedOnce, _captureRevision)),
         HashCode.Combine(_catalogLoading, _catalogError != null, _eligibleItems.Count, _visibleCatalogItems.Count, _catalogLoadResult?.LoadFailureCount ?? 0, SelectedCategoryGroup, _searchQuery, _selectedWardrobePath),
         GetSelectedItemOutfitStateHash(),
         HashCode.Combine(GetNativeOutfitStateHash(), GetAppearanceStateHash(), GetPreviewPoseStateHash()));
@@ -439,6 +466,70 @@
         }
 
         ScheduleOutfitFocusRestoreAfterRowRemoval();
+        ScheduleCaptureReturnFocusRestore();
+    }
+
+    private void ScheduleCaptureReturnFocusRestore()
+    {
+        if (!_pendingCaptureReturnFocusRestore)
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        ownerPanel.InvokeOnce("restore-capture-focus-after-return", 0.05f, RestoreCaptureReturnFocus);
+    }
+
+    private void RestoreCaptureReturnFocus()
+    {
+        if (!_pendingCaptureReturnFocusRestore)
+            return;
+
+        if (ActiveSection != "studio" || _capturedPreviewTexture is not null)
+        {
+            _pendingCaptureReturnFocusRestore = false;
+            _pendingCaptureReturnFocusRestoreAttempts = 0;
+            return;
+        }
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+        {
+            _pendingCaptureReturnFocusRestore = false;
+            _pendingCaptureReturnFocusRestoreAttempts = 0;
+            return;
+        }
+
+        Panel captureButton = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (descendant.HasClass("capture-button") && descendant.AcceptsFocus)
+            {
+                captureButton = descendant;
+                break;
+            }
+        }
+
+        captureButton?.Focus();
+        if (captureButton is not null && captureButton.HasFocus
+            && ReferenceEquals(Sandbox.UI.InputFocus.Current, captureButton))
+        {
+            _pendingCaptureReturnFocusRestore = false;
+            _pendingCaptureReturnFocusRestoreAttempts = 0;
+            return;
+        }
+
+        if (_pendingCaptureReturnFocusRestoreAttempts == 0)
+        {
+            _pendingCaptureReturnFocusRestoreAttempts = 1;
+            ownerPanel.InvokeOnce("restore-capture-focus-after-return", 0.15f, RestoreCaptureReturnFocus);
+            return;
+        }
+
+        Log.Warning("SkinStudio could not restore keyboard focus to Capture after returning to the live preview.");
+        _pendingCaptureReturnFocusRestore = false;
+        _pendingCaptureReturnFocusRestoreAttempts = 0;
     }
 
     private void ScheduleOutfitFocusRestoreAfterRowRemoval()
@@ -1070,6 +1161,14 @@
 
     private void SelectSection(string section)
     {
+        if (!string.Equals(section, "studio", StringComparison.Ordinal))
+        {
+            ClearCapturedPreview();
+            _captureFeedback = string.Empty;
+            _captureFeedbackIsError = false;
+            _captureRenderedOnce = false;
+        }
+
         ActiveSection = section;
         ScenePreviewActive = false;
         CameraModeOpen = false;
@@ -1078,6 +1177,99 @@
     }
 
     private void SelectStudioView(string view) { ActiveStudioView = view; StateHasChanged(); }
+    private void CapturePreviewStage()
+    {
+        if (CharacterPreview is null || CharacterPreview.IsDeleting)
+        {
+            SetCaptureFeedback("Capture unavailable. The preview is not ready.", isError: true);
+            return;
+        }
+
+        var previewCamera = CharacterPreview.PreviewCamera;
+        if (previewCamera is null)
+        {
+            SetCaptureFeedback("Capture unavailable. The preview camera is missing.", isError: true);
+            return;
+        }
+
+        var previewBounds = CharacterPreview.Box.Rect;
+        if (!float.IsFinite(previewBounds.Width) || !float.IsFinite(previewBounds.Height)
+            || previewBounds.Width <= 0f || previewBounds.Height <= 0f)
+        {
+            SetCaptureFeedback("Capture unavailable. The preview has no size.", isError: true);
+            return;
+        }
+
+        var captureWidth = (int)Math.Ceiling(previewBounds.Width);
+        var captureHeight = (int)Math.Ceiling(previewBounds.Height);
+        Bitmap bitmap = null;
+        Texture capturedTexture = null;
+
+        try
+        {
+            bitmap = new Bitmap(captureWidth, captureHeight, false);
+            previewCamera.RenderToBitmap(bitmap, false);
+            capturedTexture = bitmap.ToTexture();
+            if (capturedTexture is null || capturedTexture.IsError)
+                throw new InvalidOperationException("The preview bitmap could not be uploaded as a texture.");
+
+            var actualWidth = capturedTexture.Width;
+            var actualHeight = capturedTexture.Height;
+            var imageFormat = capturedTexture.ImageFormat.ToString();
+            if (actualWidth <= 0 || actualHeight <= 0)
+                throw new InvalidOperationException("The captured texture has no pixel dimensions.");
+
+            var previousTexture = _capturedPreviewTexture;
+            _capturedPreviewTexture = capturedTexture;
+            capturedTexture = null;
+            _captureMetadata = $"Captured {actualWidth} x {actualHeight} · {imageFormat} · in memory";
+            _captureRevision++;
+            var successMessage = _captureRenderedOnce ? "Preview rendered again" : "Preview rendered";
+            _captureRenderedOnce = true;
+            SetCaptureFeedback($"{successMessage} and displayed ({actualWidth} x {actualHeight}, {imageFormat}).", isError: false);
+            previousTexture?.Dispose();
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"SkinStudio preview capture failed: {exception}");
+            SetCaptureFeedback("Preview capture failed. Try again.", isError: true);
+        }
+        finally
+        {
+            bitmap?.Dispose();
+            capturedTexture?.Dispose();
+        }
+    }
+
+    private void ReturnToLivePreview()
+    {
+        _pendingCaptureReturnFocusRestore = true;
+        _pendingCaptureReturnFocusRestoreAttempts = 0;
+        ClearCapturedPreview();
+        SetCaptureFeedback("Returned to live preview.", isError: false);
+    }
+
+    private void ClearCapturedPreview()
+    {
+        var capturedTexture = _capturedPreviewTexture;
+        _capturedPreviewTexture = null;
+        _captureMetadata = string.Empty;
+        _captureRevision++;
+        capturedTexture?.Dispose();
+    }
+
+    protected override void OnDestroy()
+    {
+        ClearCapturedPreview();
+        base.OnDestroy();
+    }
+
+    private void SetCaptureFeedback(string message, bool isError)
+    {
+        _captureFeedback = message;
+        _captureFeedbackIsError = isError;
+        StateHasChanged();
+    }
     private void FramePreview() => CharacterPreview?.FrameCharacter();
     private void SelectGalleryFilter(string filter) { GalleryFilter = filter; StateHasChanged(); }
     private void OpenGalleryDetailPreview() { GalleryDetailPreviewOpen = true; StateHasChanged(); }
