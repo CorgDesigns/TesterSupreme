@@ -1,9 +1,11 @@
 @using System
 @using System.Collections.Generic
+@using System.Linq
 @using System.Threading
 @using System.Threading.Tasks
 @using Sandbox
 @using Sandbox.UI
+@using SkinStudio.Gallery
 @using SkinStudio.Wardrobe
 @inherits PanelComponent
 
@@ -57,17 +59,15 @@
             <header class="app-header">
                 <div class="brand"><div class="brand-mark">S</div><div><strong>STYLE STUDIO</strong><small>S&amp;BOX EDITION / STUDY</small></div></div>
                 <nav class="main-nav" aria-label="Main sections">
-                    <button class="nav-button @(ActiveSection == "studio" ? "selected" : "")" onclick=@(() => SelectSection("studio"))><span>01</span>Studio</button>
-                    <button class="nav-button @(ActiveSection == "gallery" ? "selected" : "")" onclick=@(() => SelectSection("gallery"))><span>02</span>Gallery</button>
-                    <button class="nav-button @(ActiveSection == "scenes" ? "selected" : "")" onclick=@(() => SelectSection("scenes"))><span>03</span>Scenes</button>
+                    <button class="nav-button nav-button-studio @(ActiveSection == "studio" ? "selected" : "")" onclick=@(() => SelectSection("studio"))><span>01</span>Studio</button>
+                    <button class="nav-button nav-button-gallery @(ActiveSection == "gallery" ? "selected" : "")" onclick=@(() => SelectSection("gallery"))><span>02</span>Gallery</button>
+                    <button class="nav-button nav-button-scenes @(ActiveSection == "scenes" ? "selected" : "")" onclick=@(() => SelectSection("scenes"))><span>03</span>Scenes</button>
                 </nav>
                 <div class="header-status"><i></i>BUILD 03 / WARDROBE</div>
             </header>
 
             <main class="main-content">
-                @if (ActiveSection == "studio")
-                {
-                    <div class="studio-layout">
+                    <div class="studio-layout @(ActiveSection == "studio" ? "" : "studio-layout--hidden")">
                         <aside class="panel wardrobe-panel">
                             <div class="eyebrow">01 / CHARACTER STUDIO</div><h2>Wardrobe</h2><p class="muted-copy">Browse native Citizen clothing. Select an item to try it on or remove it from this preview.</p>
                             <div class="subnav-list">
@@ -164,9 +164,10 @@
                                     <span class="button gesture-hint">Left-drag to rotate</span>
                                     <span class="button gesture-hint">Scroll over a feature to zoom</span>
                                     <button class="button" onclick=@FramePreview>Frame</button>
-                                    <button type="button" class="button capture-button" aria-label="Capture preview stage" onclick=@CapturePreviewStage>Capture</button>
+                                    <button type="button" class="button capture-button" aria-label="@(_capturedPreviewTexture is null ? "Capture preview stage" : "Retake preview capture")" onclick=@CapturePreviewStage>@(_capturedPreviewTexture is null ? "Capture" : "Retake")</button>
                                     @if (_capturedPreviewTexture is not null)
                                     {
+                                        <button type="button" class="button primary capture-save-button" aria-label="@(_isSavingCapture ? "Saving capture" : !string.IsNullOrEmpty(_savedCaptureEntryId) ? "Capture saved to Gallery" : "Save capture to Gallery")" aria-disabled=@(_isSavingCapture || !string.IsNullOrEmpty(_savedCaptureEntryId)) onclick=@SaveCapturedPreview>@(GetCaptureSaveButtonText())</button>
                                         <button type="button" class="button capture-return-button" aria-label="Return to live preview" onclick=@ReturnToLivePreview>Return to live preview</button>
                                     }
                                     <span class="spacer"></span>
@@ -308,22 +309,62 @@
                             <div class="detail-footer"><i></i>PREVIEW ONLY</div>
                         </aside>
                     </div>
-                }
-                else if (ActiveSection == "gallery")
+                @if (ActiveSection == "gallery")
                 {
-                    @if (GalleryDetailPreviewOpen)
+                    @if (GalleryDetailPreviewOpen && _selectedGalleryItem is not null)
                     {
-                        <section class="page gallery-detail-page">
-                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Picture detail</h1><p>Layout preview only. No saved picture is selected.</p></div><button class="button" onclick=@CloseGalleryDetailPreview>Back to Gallery</button></div>
+                        <section class="page gallery-detail-page" role="region" aria-label="Saved picture detail">
+                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Picture detail</h1><p>Viewing the saved original from this local Gallery.</p></div><button type="button" class="button gallery-detail-back-button" aria-label="Back to Gallery" onclick=@CloseGalleryDetail>Back to Gallery</button></div>
                             <div class="gallery-detail-layout">
-                                <section class="picture-preview panel">
-                                    <div class="picture-placeholder"><div class="picture-icon">IMG</div><div class="eyebrow">NO IMAGE SELECTED</div><h2>Picture preview placeholder</h2><p>Capture and storage are not connected in Build 1.</p></div>
+                                <section class="picture-preview panel" aria-label="Saved image preview">
+                                    @if (_galleryDetailTexture is { IsValid: true })
+                                    {
+                                        <TexturePreview class="picture-detail-texture" Texture="@_galleryDetailTexture" Zoom="@(0f)" />
+                                    }
+                                    else if (!string.IsNullOrEmpty(_galleryDetailError))
+                                    {
+                                        <div class="gallery-detail-error-state" role="alert"><div class="catalog-glyph">!</div><h2>Picture unavailable</h2><p>@_galleryDetailError</p></div>
+                                    }
+                                    else
+                                    {
+                                        <div class="gallery-detail-error-state"><div class="eyebrow">PICTURE DETAIL</div><p>The saved image is not available.</p></div>
+                                    }
                                 </section>
                                 <aside class="picture-info panel">
-                                    <div class="eyebrow">PICTURE INFORMATION</div><h2>No saved picture</h2><p>No picture or metadata is loaded.</p>
-                                    <div class="metadata-row"><span>Source</span><strong>--</strong></div>
-                                    <div class="metadata-row"><span>Resolution</span><strong>--</strong></div>
-                                    <div class="gallery-detail-actions"><button class="button" disabled=@true>Open in Studio</button><button class="button" disabled=@true>Export picture</button></div>
+                                    <div class="eyebrow">PICTURE INFORMATION</div><h2>@_selectedGalleryItem.Title</h2>
+                                    <span class="status-pill gallery-detail-saved-status">SAVED IN GALLERY</span>
+                                    <div class="metadata-row"><span>Source</span><strong>@_selectedGalleryItem.SourceLabel</strong></div>
+                                    <div class="metadata-row"><span>Saved</span><strong>@_selectedGalleryItem.CreatedAtLabel</strong></div>
+                                    <div class="metadata-row"><span>Resolution</span><strong>@($"{_selectedGalleryItem.Width} × {_selectedGalleryItem.Height}")</strong></div>
+                                    <div class="metadata-row"><span>PNG size</span><strong>@_selectedGalleryItem.PngByteLength.ToString("N0") bytes</strong></div>
+                                    <button type="button" class="button gallery-export-button" aria-label="@($"Export {_selectedGalleryItem.Title} as a PNG file")" disabled=@_isExportingGalleryImage onclick=@ExportSelectedGalleryImage>@(_isExportingGalleryImage ? "Exporting..." : string.IsNullOrEmpty(_galleryExportPhysicalPath) ? "Export PNG" : "Export another copy")</button>
+                                    @if (!string.IsNullOrEmpty(_galleryExportError))
+                                    {
+                                        <div class="gallery-export-error" role="alert">@_galleryExportError</div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(_galleryExportPhysicalPath))
+                                    {
+                                        <div class="gallery-export-result" role="group" aria-label="Verified PNG export">
+                                            <span class="gallery-export-status" role="status" aria-live="polite">@_galleryExportFeedback</span>
+                                            <span class="gallery-export-path-label">Saved file location</span>
+                                            <code class="gallery-export-path">@_galleryExportPhysicalPath</code>
+                                            <button type="button" class="button gallery-export-copy-path" aria-label="Copy exported PNG path to clipboard" onclick=@CopyGalleryExportPath>Copy path</button>
+                                        </div>
+                                    }
+                                    <button type="button" class="button gallery-copy-picture-button" aria-label="@($"Copy {_selectedGalleryItem.Title} to the clipboard as a PNG image")" disabled=@_isCopyingGalleryImage onclick=@CopySelectedGalleryPicture>@(_isCopyingGalleryImage ? "Copying..." : "Copy picture")</button>
+                                    @if (!string.IsNullOrEmpty(_galleryCopyError))
+                                    {
+                                        <div class="gallery-copy-picture-error" role="alert">@_galleryCopyError</div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(_galleryCopyFeedback))
+                                    {
+                                        <div class="gallery-copy-picture-feedback" role="status" aria-live="polite">@_galleryCopyFeedback</div>
+                                    }
+                                    @if (!string.IsNullOrEmpty(_galleryDeleteError))
+                                    {
+                                        <div class="gallery-delete-error" role="alert">@_galleryDeleteError</div>
+                                    }
+                                    <button type="button" class="button gallery-delete-request-button" aria-label="@($"Delete {_selectedGalleryItem.Title} from Gallery")" onclick=@RequestGalleryDelete>Delete picture</button>
                                 </aside>
                             </div>
                         </section>
@@ -331,16 +372,64 @@
                     else
                     {
                         <section class="page gallery-page">
-                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Gallery</h1><p>Studio and scene pictures appear here after capture and storage are connected.</p></div><span class="status-pill muted">NO IMAGES STORED</span></div>
-                            <div class="gallery-toolbar panel"><div class="gallery-filters">
-                                <button class="filter-button @(GalleryFilter == "all" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("all"))>All images</button>
-                                <button class="filter-button @(GalleryFilter == "studio" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("studio"))>Studio</button>
-                                <button class="filter-button @(GalleryFilter == "scene" ? "selected" : "")" onclick=@(() => SelectGalleryFilter("scene"))>Scenes</button>
-                            </div><span class="eyebrow">0 IMAGES</span></div>
-                            <div class="gallery-empty panel"><div class="empty-art"><span></span><span></span><span></span></div><div class="eyebrow">GALLERY PLACEHOLDER</div><h2>Nothing to view yet</h2><p>Capture, saving, and export are not connected in Build 1.</p><span class="status-pill muted">STORAGE NOT CONNECTED</span><button class="button" onclick=@OpenGalleryDetailPreview>Preview empty detail layout</button></div>
+                            <div class="page-heading"><div><div class="eyebrow">02 / PRIVATE LIBRARY</div><h1>Gallery</h1><p>Saved pictures stay in this local Gallery and can be filtered by source.</p></div><span class="status-pill muted">@GetGalleryTotalLabel()</span></div>
+                            <div class="gallery-toolbar panel"><div class="gallery-filters" role="group" aria-label="Filter Gallery pictures">
+                                <button type="button" class="filter-button gallery-filter-all @(GalleryFilter == "all" ? "selected" : "")" aria-pressed=@(GalleryFilter == "all") onclick=@(() => SelectGalleryFilter("all"))>All images</button>
+                                <button type="button" class="filter-button gallery-filter-studio @(GalleryFilter == "studio" ? "selected" : "")" aria-pressed=@(GalleryFilter == "studio") onclick=@(() => SelectGalleryFilter("studio"))>Studio</button>
+                                <button type="button" class="filter-button gallery-filter-scene @(GalleryFilter == "scene" ? "selected" : "")" aria-pressed=@(GalleryFilter == "scene") onclick=@(() => SelectGalleryFilter("scene"))>Scenes</button>
+                            </div><span class="gallery-visible-count"><strong>@VisibleGalleryItems.Count</strong> shown</span></div>
+                            @if (!string.IsNullOrEmpty(_galleryDeleteStatus))
+                            {
+                                <div class="gallery-delete-status" role="status" aria-live="polite">@_galleryDeleteStatus</div>
+                            }
+                            @if (!string.IsNullOrEmpty(_galleryLoadError))
+                            {
+                                <div class="gallery-empty gallery-error-state panel" role="alert"><div class="catalog-glyph">!</div><h2>Gallery could not be loaded</h2><p>@_galleryLoadError</p><button type="button" class="button" onclick=@RefreshGallery>Try again</button></div>
+                            }
+                            else
+                            {
+                                @if (_galleryUnavailableCount > 0)
+                                {
+                                    <div class="gallery-unavailable-note" role="status">@_galleryUnavailableCount Gallery record(s) could not be listed. No saved records were removed.</div>
+                                }
+                                @if (VisibleGalleryItems.Count > 0)
+                                {
+                                    <VirtualGrid class="gallery-card-grid" Items="@VisibleGalleryItems" ItemSize="@(new Vector2(190, 220))">
+                                        <Item Context="entry">
+                                            @if (entry is GalleryListItem galleryItem)
+                                            {
+                                                var thumbnail = galleryItem.GetThumbnail();
+                                                <button type="button" class="gallery-card gallery-card-button @galleryItem.FocusClass" aria-label="@($"Open {galleryItem.Title}, {galleryItem.SourceLabel}, {galleryItem.CreatedAtLabel}")" onclick=@(() => OpenGalleryDetail(galleryItem))>
+                                                    @if (thumbnail is not null)
+                                                    {
+                                                        <TexturePreview class="gallery-card-image" Texture="@thumbnail" Zoom="@(0f)" />
+                                                    }
+                                                    else
+                                                    {
+                                                        <div class="gallery-thumbnail-placeholder"><span>IMAGE UNAVAILABLE</span></div>
+                                                    }
+                                                    <strong class="gallery-card-title">@galleryItem.Title</strong>
+                                                    <div class="gallery-card-meta"><span>@galleryItem.SourceLabel</span><time>@galleryItem.CreatedAtLabel</time></div>
+                                                </button>
+                                            }
+                                        </Item>
+                                    </VirtualGrid>
+                                }
+                                else
+                                {
+                                    <div class="gallery-empty panel">
+                                        <div class="empty-art"><span></span><span></span><span></span></div>
+                                        <div class="eyebrow">@(_galleryTotalRecordCount == 0 ? "PRIVATE GALLERY" : "FILTERED VIEW")</div>
+                                        <h2>@(GalleryFilter == "scene" ? "No scene pictures yet" : GalleryFilter == "studio" ? "No Studio pictures in this filter" : _galleryTotalRecordCount == 0 ? "Your Gallery is empty" : "No available pictures")</h2>
+                                        <p>@(GalleryFilter == "scene" ? "Scene pictures will appear when scene capture is added." : _galleryTotalRecordCount == 0 ? "Save a Studio capture to add the first picture." : "Try another filter or check the unavailable-record notice.")</p>
+                                        <span class="status-pill muted">@(GalleryFilter == "scene" ? "SCENE CAPTURES ARRIVE IN BUILD 12" : "LOCAL TO THIS GAME")</span>
+                                    </div>
+                                }
+                            }
                         </section>
-                    }                }
-                else
+                    }
+                }
+                else if (ActiveSection == "scenes")
                 {
                     <section class="page scene-page">
                         <div class="page-heading"><div><div class="eyebrow">03 / LOCATION SELECTOR</div><h1>Scenes</h1><p>Choose a location after the Studio. The first playable environment is a later build.</p></div><span class="status-pill muted">SCENE LOADING DISABLED</span></div>
@@ -359,6 +448,34 @@
             </main>
         }
         <footer class="global-footer"><span><i></i>BUILD 03 / WARDROBE BROWSING</span><span>BROWSING DOES NOT CHANGE THE OUTFIT</span></footer>
+        @if (_captureDiscardPromptOpen)
+        {
+            <div class="capture-discard-backdrop">
+                <section class="capture-discard-dialog" role="alertdialog" aria-modal="true" aria-labelledby="capture-discard-title" aria-describedby="capture-discard-description">
+                    <div class="eyebrow">UNSAVED CAPTURE</div>
+                    <h2 id="capture-discard-title">@_captureDiscardTitle</h2>
+                    <p id="capture-discard-description">@_captureDiscardMessage</p>
+                    <div class="capture-discard-actions">
+                        <ModalDialogActionButton type="button" class="button modal-dialog-action-button primary capture-discard-keep-button" aria-label="Keep the current capture" onclick=@KeepUnsavedCapture>Keep capture</ModalDialogActionButton>
+                        <ModalDialogActionButton type="button" class="button modal-dialog-action-button capture-discard-confirm-button" aria-label="Confirm the requested capture discard" onclick=@ConfirmCaptureDiscard>@_captureDiscardConfirmText</ModalDialogActionButton>
+                    </div>
+                </section>
+            </div>
+        }
+        @if (_galleryDeleteConfirmationOpen && _selectedGalleryItem is not null)
+        {
+            <div class="capture-discard-backdrop gallery-delete-backdrop">
+                <section class="capture-discard-dialog gallery-delete-dialog" role="alertdialog" aria-modal="true" aria-labelledby="gallery-delete-title" aria-describedby="gallery-delete-description">
+                    <div class="eyebrow">PERMANENTLY DELETE</div>
+                    <h2 id="gallery-delete-title">Delete this saved picture?</h2>
+                    <p id="gallery-delete-description">@($"Permanently delete “{_selectedGalleryItem.Title}” from your Gallery? This cannot be undone. Any exported PNG copy will remain in place.")</p>
+                    <div class="capture-discard-actions">
+                        <ModalDialogActionButton type="button" class="button modal-dialog-action-button primary gallery-delete-cancel-button" aria-label="Keep this picture" onclick=@CancelGalleryDelete>Keep picture</ModalDialogActionButton>
+                        <ModalDialogActionButton type="button" class="button modal-dialog-action-button gallery-delete-confirm-button" aria-label="Permanently delete this picture" onclick=@ConfirmGalleryDelete>Delete picture</ModalDialogActionButton>
+                    </div>
+                </section>
+            </div>
+        }
     </div>
 </root>
 
@@ -367,7 +484,28 @@
     private string ActiveSection { get; set; } = "studio";
     private string ActiveStudioView { get; set; } = "Wardrobe";
     private string GalleryFilter { get; set; } = "all";
+    private IReadOnlyList<GalleryListItem> _galleryItems = Array.Empty<GalleryListItem>();
+    private int _galleryTotalRecordCount;
+    private int _galleryUnavailableCount;
+    private string _galleryLoadError = string.Empty;
     private bool GalleryDetailPreviewOpen { get; set; }
+    private GalleryListItem _selectedGalleryItem;
+    private Texture _galleryDetailTexture;
+    private string _galleryDetailError = string.Empty;
+    private bool _galleryDeleteConfirmationOpen;
+    private string _galleryDeleteError = string.Empty;
+    private string _galleryDeleteStatus = string.Empty;
+    private bool _isExportingGalleryImage;
+    private string _galleryExportError = string.Empty;
+    private string _galleryExportFeedback = string.Empty;
+    private string _galleryExportPhysicalPath = string.Empty;
+    private bool _isCopyingGalleryImage;
+    private string _galleryCopyError = string.Empty;
+    private string _galleryCopyFeedback = string.Empty;
+    private string _galleryDetailReturnFocusClass = string.Empty;
+    private string _galleryDetailFocusTargetClass = string.Empty;
+    private bool _pendingGalleryDetailFocusRestore;
+    private int _galleryDetailFocusRestoreAttempts;
     private bool SceneSlotSelected { get; set; }
     private bool ScenePreviewActive { get; set; }
     private bool CameraModeOpen { get; set; }
@@ -383,6 +521,26 @@
     private bool _captureFeedbackIsError;
     private bool _captureRenderedOnce;
     private Texture _capturedPreviewTexture;
+    private byte[] _capturedPreviewPng;
+    private int _capturedPreviewPngWidth;
+    private int _capturedPreviewPngHeight;
+    private bool _isSavingCapture;
+    private string _savedCaptureEntryId = string.Empty;
+    private bool _skipCaptureDiscardPromptForRetake;
+    private bool _captureDiscardPromptOpen;
+    private string _captureDiscardAction = string.Empty;
+    private string _captureDiscardTargetSection = string.Empty;
+    private string _captureDiscardReturnFocusClass = string.Empty;
+    private string _captureDiscardFocusTargetClass = string.Empty;
+    private string _captureDiscardTitle = string.Empty;
+    private string _captureDiscardMessage = string.Empty;
+    private string _captureDiscardConfirmText = string.Empty;
+    private bool _pendingCaptureDiscardFocusRestore;
+    private int _captureDiscardFocusRestoreAttempts;
+    private const int MaximumCapturedPreviewWidth = GalleryImageContract.MaximumWidth;
+    private const int MaximumCapturedPreviewHeight = GalleryImageContract.MaximumHeight;
+    private const long MaximumCapturedPreviewPixelCount = GalleryImageContract.MaximumPixelCount;
+    private const int MaximumCapturedPreviewPngBytes = GalleryImageContract.MaximumPngBytes;
     private string _captureMetadata = string.Empty;
     private int _captureRevision;
     private float AppearanceHeight { get => _sessionOutfitContainer.Height; set => ApplyAppearance(height: value); }
@@ -437,9 +595,23 @@
     private int _pendingOutfitClearFocusRestoreAttempts;
     private bool _pendingCaptureReturnFocusRestore;
     private int _pendingCaptureReturnFocusRestoreAttempts;
+    private bool HasUnsavedCapture => _capturedPreviewTexture is not null
+        && _capturedPreviewPng is { Length: > 0 }
+        && string.IsNullOrEmpty(_savedCaptureEntryId);
 
     protected override int BuildHash() => HashCode.Combine(
-        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen, HashCode.Combine(_captureFeedback, _captureFeedbackIsError, _captureRenderedOnce, _captureRevision)),
+        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen,
+            HashCode.Combine(
+                HashCode.Combine(
+                    HashCode.Combine(_galleryItems.Count, _galleryTotalRecordCount, _galleryUnavailableCount, _galleryLoadError,
+                        _galleryDeleteConfirmationOpen, _galleryDeleteError, _galleryDeleteStatus, _galleryDetailFocusTargetClass),
+                    HashCode.Combine(
+                        HashCode.Combine(_selectedGalleryItem?.EntryId, _galleryDetailError, _galleryDetailTexture?.IsValid ?? false, _pendingGalleryDetailFocusRestore),
+                        HashCode.Combine(_isExportingGalleryImage, _galleryExportError, _galleryExportFeedback, _galleryExportPhysicalPath),
+                        HashCode.Combine(_isCopyingGalleryImage, _galleryCopyError, _galleryCopyFeedback))),
+                HashCode.Combine(_captureFeedback, _captureFeedbackIsError, _captureRenderedOnce, _captureRevision,
+                    HashCode.Combine(_capturedPreviewPng?.Length ?? 0, _capturedPreviewPngWidth, _capturedPreviewPngHeight, _savedCaptureEntryId, _isSavingCapture),
+                    HashCode.Combine(_captureDiscardPromptOpen, _captureDiscardAction, _captureDiscardTargetSection, _captureDiscardMessage, _captureDiscardFocusTargetClass, _pendingCaptureDiscardFocusRestore)))),
         HashCode.Combine(_catalogLoading, _catalogError != null, _eligibleItems.Count, _visibleCatalogItems.Count, _catalogLoadResult?.LoadFailureCount ?? 0, SelectedCategoryGroup, _searchQuery, _selectedWardrobePath),
         GetSelectedItemOutfitStateHash(),
         HashCode.Combine(GetNativeOutfitStateHash(), GetAppearanceStateHash(), GetPreviewPoseStateHash()));
@@ -448,6 +620,7 @@
     protected override void OnTreeBuilt()
     {
         base.OnTreeBuilt();
+        ConfigureKeyboardFocusEntryPanels();
         if (CharacterPreview != null && !CharacterPreview.IsDeleting)
         {
             var outfitAttached = CharacterPreview.AttachOutfitContainer(_sessionOutfitContainer);
@@ -467,6 +640,115 @@
 
         ScheduleOutfitFocusRestoreAfterRowRemoval();
         ScheduleCaptureReturnFocusRestore();
+        ScheduleCaptureDiscardFocusRestore();
+        ScheduleGalleryDetailFocusRestore();
+    }
+
+    private void ConfigureKeyboardFocusEntryPanels()
+    {
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        // Non-focusable controls normally clear S&box focus when they have no accepting ancestor.
+        // These programmatic-only entry panels let Tab continue into the visible app section after
+        // a click on its background, without adding either container to the normal Tab sequence.
+        var acceptsFocusEntry = !_captureDiscardPromptOpen && !_galleryDeleteConfirmationOpen;
+        ownerPanel.AcceptsFocus = acceptsFocusEntry;
+        ownerPanel.FocusOnClick = true;
+        ownerPanel.TabIndex = -1;
+
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (!descendant.HasClass("main-content"))
+                continue;
+
+            descendant.AcceptsFocus = acceptsFocusEntry;
+            descendant.FocusOnClick = true;
+            descendant.TabIndex = -1;
+            break;
+        }
+    }
+
+    private void ScheduleGalleryDetailFocusRestore()
+    {
+        if (!_pendingGalleryDetailFocusRestore)
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        ownerPanel.InvokeOnce("restore-gallery-detail-focus", 0.05f, RestoreGalleryDetailFocus);
+    }
+
+    private void RestoreGalleryDetailFocus()
+    {
+        if (!_pendingGalleryDetailFocusRestore)
+            return;
+
+        if (ActiveSection != "gallery")
+        {
+            _pendingGalleryDetailFocusRestore = false;
+            _galleryDetailFocusRestoreAttempts = 0;
+            return;
+        }
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+        {
+            _pendingGalleryDetailFocusRestore = false;
+            _galleryDetailFocusRestoreAttempts = 0;
+            return;
+        }
+
+        Panel focusTarget = null;
+        if (!string.IsNullOrEmpty(_galleryDetailFocusTargetClass))
+        {
+            foreach (var descendant in ownerPanel.Descendants)
+            {
+                if (descendant.HasClass(_galleryDetailFocusTargetClass) && descendant.AcceptsFocus)
+                {
+                    focusTarget = descendant;
+                    break;
+                }
+            }
+        }
+
+        if (focusTarget is null)
+        {
+            var fallbackClass = GalleryDetailPreviewOpen
+                ? "gallery-detail-back-button"
+                : $"gallery-filter-{GalleryFilter}";
+            foreach (var descendant in ownerPanel.Descendants)
+            {
+                if (descendant.HasClass(fallbackClass) && descendant.AcceptsFocus)
+                {
+                    focusTarget = descendant;
+                    break;
+                }
+            }
+        }
+
+        focusTarget?.Focus();
+        if (focusTarget is not null && focusTarget.HasFocus
+            && ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+        {
+            _pendingGalleryDetailFocusRestore = false;
+            _galleryDetailFocusRestoreAttempts = 0;
+            return;
+        }
+
+        if (_galleryDetailFocusRestoreAttempts == 0)
+        {
+            _galleryDetailFocusRestoreAttempts = 1;
+            ownerPanel.InvokeOnce("restore-gallery-detail-focus", 0.15f, RestoreGalleryDetailFocus);
+            return;
+        }
+
+        Log.Warning($"SkinStudio could not restore keyboard focus to '{_galleryDetailFocusTargetClass}' in Gallery detail.");
+        _pendingGalleryDetailFocusRestore = false;
+        _galleryDetailFocusRestoreAttempts = 0;
     }
 
     private void ScheduleCaptureReturnFocusRestore()
@@ -530,6 +812,62 @@
         Log.Warning("SkinStudio could not restore keyboard focus to Capture after returning to the live preview.");
         _pendingCaptureReturnFocusRestore = false;
         _pendingCaptureReturnFocusRestoreAttempts = 0;
+    }
+
+    private void ScheduleCaptureDiscardFocusRestore()
+    {
+        if (!_pendingCaptureDiscardFocusRestore)
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        ownerPanel.InvokeOnce("restore-capture-discard-focus", 0.05f, RestoreCaptureDiscardFocus);
+    }
+
+    private void RestoreCaptureDiscardFocus()
+    {
+        if (!_pendingCaptureDiscardFocusRestore)
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+        {
+            _pendingCaptureDiscardFocusRestore = false;
+            _captureDiscardFocusRestoreAttempts = 0;
+            return;
+        }
+
+        Panel focusTarget = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (descendant.HasClass(_captureDiscardFocusTargetClass) && descendant.AcceptsFocus)
+            {
+                focusTarget = descendant;
+                break;
+            }
+        }
+
+        focusTarget?.Focus();
+        if (focusTarget is not null && focusTarget.HasFocus
+            && ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+        {
+            _pendingCaptureDiscardFocusRestore = false;
+            _captureDiscardFocusRestoreAttempts = 0;
+            return;
+        }
+
+        if (_captureDiscardFocusRestoreAttempts == 0)
+        {
+            _captureDiscardFocusRestoreAttempts = 1;
+            ownerPanel.InvokeOnce("restore-capture-discard-focus", 0.15f, RestoreCaptureDiscardFocus);
+            return;
+        }
+
+        Log.Warning($"SkinStudio could not restore keyboard focus to '{_captureDiscardFocusTargetClass}' after the capture confirmation.");
+        _pendingCaptureDiscardFocusRestore = false;
+        _captureDiscardFocusRestoreAttempts = 0;
     }
 
     private void ScheduleOutfitFocusRestoreAfterRowRemoval()
@@ -669,38 +1007,62 @@
         if (ownerPanel is null || ownerPanel.IsDeleting)
             return;
 
-        var focusedPanel = Sandbox.UI.InputFocus.Current;
-        var focusAlreadyInShell = false;
-        for (var ancestor = focusedPanel; ancestor is not null; ancestor = ancestor.Parent)
-        {
-            if (ReferenceEquals(ancestor, ownerPanel))
-            {
-                focusAlreadyInShell = true;
-                break;
-            }
-        }
-
-        if (!focusAlreadyInShell)
-        {
-            Sandbox.UI.Panel initialNavigationButton = null;
-            foreach (var descendant in ownerPanel.Descendants)
-            {
-                if (!descendant.HasClass("nav-button") || !descendant.AcceptsFocus)
-                    continue;
-
-                initialNavigationButton = descendant;
-                break;
-            }
-
-            if (initialNavigationButton is null || !initialNavigationButton.Focus())
-                Log.Warning("SkinStudio could not set keyboard focus to its initial Studio navigation button.");
-        }
+        // Let the initial Razor tree settle before assigning keyboard focus. The request can be
+        // cleared during the first UI build, so the deferred check retries once if needed.
+        ownerPanel.InvokeOnce("restore-initial-shell-focus", 0.05f,
+            () => RestoreInitialShellFocus(ownerPanel));
 
         if (_catalogLoadStarted || _catalogLoadTask != null)
             return;
 
         _catalogLoadStarted = true;
         _catalogLoadTask = LoadCatalogAsync(ownerPanel, ownerPanel.DeletionToken);
+    }
+
+    private void RestoreInitialShellFocus(Panel ownerPanel, int retriesRemaining = 1)
+    {
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        var focusedPanel = Sandbox.UI.InputFocus.Current;
+        for (var ancestor = focusedPanel; ancestor is not null; ancestor = ancestor.Parent)
+        {
+            if (ReferenceEquals(ancestor, ownerPanel))
+                return;
+        }
+
+        Sandbox.UI.Panel selectedNavigationButton = null;
+        Sandbox.UI.Panel firstNavigationButton = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (!descendant.HasClass("nav-button") || !descendant.AcceptsFocus || !descendant.IsVisible)
+                continue;
+
+            firstNavigationButton ??= descendant;
+            if (descendant.HasClass("selected"))
+            {
+                selectedNavigationButton = descendant;
+                break;
+            }
+        }
+
+        var focusTarget = selectedNavigationButton ?? firstNavigationButton;
+        if (focusTarget is not null)
+        {
+            focusTarget.Focus();
+            if (focusTarget.HasFocus
+                && ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+                return;
+        }
+
+        if (retriesRemaining > 0)
+        {
+            ownerPanel.InvokeOnce("restore-initial-shell-focus", 0.15f,
+                () => RestoreInitialShellFocus(ownerPanel, retriesRemaining - 1));
+            return;
+        }
+
+        Log.Warning("SkinStudio could not set keyboard focus to its initial section navigation button.");
     }
 
     private async Task LoadCatalogAsync(Panel ownerPanel, CancellationToken cancellationToken)
@@ -1161,6 +1523,17 @@
 
     private void SelectSection(string section)
     {
+        if (!string.Equals(section, "studio", StringComparison.Ordinal) && HasUnsavedCapture)
+        {
+            RequestCaptureDiscard("navigate", section, $"nav-button-{section}");
+            return;
+        }
+
+        SelectSectionNow(section);
+    }
+
+    private void SelectSectionNow(string section)
+    {
         if (!string.Equals(section, "studio", StringComparison.Ordinal))
         {
             ClearCapturedPreview();
@@ -1170,15 +1543,88 @@
         }
 
         ActiveSection = section;
+        if (string.Equals(section, "gallery", StringComparison.Ordinal))
+            LoadGalleryItems();
         ScenePreviewActive = false;
         CameraModeOpen = false;
         GalleryDetailPreviewOpen = false;
+        _pendingGalleryDetailFocusRestore = false;
+        _galleryDetailFocusRestoreAttempts = 0;
+        _galleryDetailFocusTargetClass = string.Empty;
+        ClearGalleryDetailState();
         StateHasChanged();
     }
 
     private void SelectStudioView(string view) { ActiveStudioView = view; StateHasChanged(); }
+
+    private string GetCaptureSaveButtonText()
+    {
+        if (_isSavingCapture)
+            return "Saving...";
+
+        return string.IsNullOrEmpty(_savedCaptureEntryId) ? "Save to Gallery" : "Saved";
+    }
+
+    private void SaveCapturedPreview()
+    {
+        if (_isSavingCapture || !string.IsNullOrEmpty(_savedCaptureEntryId))
+            return;
+
+        if (_capturedPreviewTexture is null || _capturedPreviewPng is null || _capturedPreviewPng.Length == 0)
+        {
+            SetCaptureFeedback("Save unavailable. Capture the preview again.", isError: true);
+            return;
+        }
+
+        _isSavingCapture = true;
+        SetCaptureFeedback("Saving capture to your local Gallery...", isError: false);
+
+        try
+        {
+            var result = new GalleryRepository().SaveStudioCapture(
+                _capturedPreviewPng,
+                _capturedPreviewPngWidth,
+                _capturedPreviewPngHeight );
+
+            if (!result.Succeeded)
+            {
+                var message = result.ErrorMessage;
+                if (!string.IsNullOrEmpty(result.RecoveryEntryId))
+                    message += " A partial Gallery record may need recovery.";
+
+                SetCaptureFeedback(message, isError: true);
+                return;
+            }
+
+            _savedCaptureEntryId = result.EntryId;
+            _captureMetadata = $"Saved to private Gallery · {_capturedPreviewPngWidth} x {_capturedPreviewPngHeight} · PNG";
+            _captureRevision++;
+            SetCaptureFeedback("Capture saved to your local Gallery.", isError: false);
+        }
+        catch (Exception exception)
+        {
+            Log.Warning($"SkinStudio could not save the captured preview: {exception}");
+            SetCaptureFeedback("Save failed. The unsaved capture is still available to retry.", isError: true);
+        }
+        finally
+        {
+            _isSavingCapture = false;
+            StateHasChanged();
+        }
+    }
+
     private void CapturePreviewStage()
     {
+        if (_skipCaptureDiscardPromptForRetake)
+        {
+            _skipCaptureDiscardPromptForRetake = false;
+        }
+        else if (HasUnsavedCapture)
+        {
+            RequestCaptureDiscard("retake", string.Empty, "capture-button");
+            return;
+        }
+
         if (CharacterPreview is null || CharacterPreview.IsDeleting)
         {
             SetCaptureFeedback("Capture unavailable. The preview is not ready.", isError: true);
@@ -1202,6 +1648,14 @@
 
         var captureWidth = (int)Math.Ceiling(previewBounds.Width);
         var captureHeight = (int)Math.Ceiling(previewBounds.Height);
+        var capturePixelCount = (long)captureWidth * captureHeight;
+        if (captureWidth > MaximumCapturedPreviewWidth || captureHeight > MaximumCapturedPreviewHeight
+            || capturePixelCount > MaximumCapturedPreviewPixelCount)
+        {
+            SetCaptureFeedback("Preview capture unavailable. The Stage exceeds the 1920 x 1080 capture limit.", isError: true);
+            return;
+        }
+
         Bitmap bitmap = null;
         Texture capturedTexture = null;
 
@@ -1209,6 +1663,12 @@
         {
             bitmap = new Bitmap(captureWidth, captureHeight, false);
             previewCamera.RenderToBitmap(bitmap, false);
+            var capturedPng = bitmap.ToPng();
+            if (capturedPng is null || capturedPng.Length == 0)
+                throw new InvalidOperationException("The preview bitmap could not be encoded as PNG.");
+            if (capturedPng.Length > MaximumCapturedPreviewPngBytes)
+                throw new InvalidOperationException("The captured PNG exceeds the 16 MiB image limit.");
+
             capturedTexture = bitmap.ToTexture();
             if (capturedTexture is null || capturedTexture.IsError)
                 throw new InvalidOperationException("The preview bitmap could not be uploaded as a texture.");
@@ -1218,9 +1678,15 @@
             var imageFormat = capturedTexture.ImageFormat.ToString();
             if (actualWidth <= 0 || actualHeight <= 0)
                 throw new InvalidOperationException("The captured texture has no pixel dimensions.");
+            if (actualWidth != captureWidth || actualHeight != captureHeight)
+                throw new InvalidOperationException("The captured texture dimensions do not match the original PNG.");
 
             var previousTexture = _capturedPreviewTexture;
             _capturedPreviewTexture = capturedTexture;
+            _capturedPreviewPng = capturedPng;
+            _capturedPreviewPngWidth = actualWidth;
+            _capturedPreviewPngHeight = actualHeight;
+            _savedCaptureEntryId = string.Empty;
             capturedTexture = null;
             _captureMetadata = $"Captured {actualWidth} x {actualHeight} · {imageFormat} · in memory";
             _captureRevision++;
@@ -1243,16 +1709,118 @@
 
     private void ReturnToLivePreview()
     {
+        if (HasUnsavedCapture)
+        {
+            RequestCaptureDiscard("return", string.Empty, "capture-return-button");
+            return;
+        }
+
+        ReturnToLivePreviewNow();
+    }
+
+    private void ReturnToLivePreviewNow()
+    {
         _pendingCaptureReturnFocusRestore = true;
         _pendingCaptureReturnFocusRestoreAttempts = 0;
         ClearCapturedPreview();
         SetCaptureFeedback("Returned to live preview.", isError: false);
     }
 
+    private void RequestCaptureDiscard(string action, string targetSection, string returnFocusClass)
+    {
+        if (_captureDiscardPromptOpen || !HasUnsavedCapture)
+            return;
+
+        _captureDiscardAction = action;
+        _captureDiscardTargetSection = targetSection ?? string.Empty;
+        _captureDiscardReturnFocusClass = returnFocusClass ?? string.Empty;
+
+        switch (action)
+        {
+            case "retake":
+                _captureDiscardTitle = "Replace this unsaved capture?";
+                _captureDiscardMessage = "The current image will remain available if the new capture fails.";
+                _captureDiscardConfirmText = "Replace capture";
+                break;
+            case "return":
+                _captureDiscardTitle = "Discard the unsaved capture?";
+                _captureDiscardMessage = "Returning to the live preview will remove this captured image.";
+                _captureDiscardConfirmText = "Discard capture";
+                break;
+            default:
+                _captureDiscardTitle = "Leave Studio and discard this capture?";
+                _captureDiscardMessage = "This image has not been saved to your Gallery.";
+                _captureDiscardConfirmText = "Leave Studio";
+                break;
+        }
+
+        _captureDiscardPromptOpen = true;
+        _captureDiscardFocusTargetClass = "capture-discard-keep-button";
+        _pendingCaptureDiscardFocusRestore = true;
+        _captureDiscardFocusRestoreAttempts = 0;
+        StateHasChanged();
+    }
+
+    private void KeepUnsavedCapture()
+    {
+        if (!_captureDiscardPromptOpen)
+            return;
+
+        _captureDiscardPromptOpen = false;
+        _captureDiscardAction = string.Empty;
+        _captureDiscardTargetSection = string.Empty;
+        _captureDiscardFocusTargetClass = _captureDiscardReturnFocusClass;
+        _pendingCaptureDiscardFocusRestore = true;
+        _captureDiscardFocusRestoreAttempts = 0;
+        StateHasChanged();
+    }
+
+    private void ConfirmCaptureDiscard()
+    {
+        if (!_captureDiscardPromptOpen)
+            return;
+
+        var action = _captureDiscardAction;
+        var targetSection = _captureDiscardTargetSection;
+        _captureDiscardPromptOpen = false;
+        _captureDiscardAction = string.Empty;
+        _captureDiscardTargetSection = string.Empty;
+        _captureDiscardFocusRestoreAttempts = 0;
+
+        switch (action)
+        {
+            case "retake":
+                _captureDiscardFocusTargetClass = "capture-save-button";
+                _pendingCaptureDiscardFocusRestore = true;
+                _skipCaptureDiscardPromptForRetake = true;
+                CapturePreviewStage();
+                break;
+            case "return":
+                _pendingCaptureDiscardFocusRestore = false;
+                ReturnToLivePreviewNow();
+                break;
+            case "navigate":
+                _captureDiscardFocusTargetClass = $"nav-button-{targetSection}";
+                _pendingCaptureDiscardFocusRestore = true;
+                SelectSectionNow(targetSection);
+                break;
+            default:
+                _captureDiscardFocusTargetClass = _captureDiscardReturnFocusClass;
+                _pendingCaptureDiscardFocusRestore = true;
+                StateHasChanged();
+                break;
+        }
+    }
+
     private void ClearCapturedPreview()
     {
         var capturedTexture = _capturedPreviewTexture;
         _capturedPreviewTexture = null;
+        _capturedPreviewPng = null;
+        _capturedPreviewPngWidth = 0;
+        _capturedPreviewPngHeight = 0;
+        _savedCaptureEntryId = string.Empty;
+        _captureDiscardPromptOpen = false;
         _captureMetadata = string.Empty;
         _captureRevision++;
         capturedTexture?.Dispose();
@@ -1261,6 +1829,7 @@
     protected override void OnDestroy()
     {
         ClearCapturedPreview();
+        ClearGalleryDetailState();
         base.OnDestroy();
     }
 
@@ -1271,9 +1840,301 @@
         StateHasChanged();
     }
     private void FramePreview() => CharacterPreview?.FrameCharacter();
-    private void SelectGalleryFilter(string filter) { GalleryFilter = filter; StateHasChanged(); }
-    private void OpenGalleryDetailPreview() { GalleryDetailPreviewOpen = true; StateHasChanged(); }
-    private void CloseGalleryDetailPreview() { GalleryDetailPreviewOpen = false; StateHasChanged(); }
+    private IReadOnlyList<GalleryListItem> VisibleGalleryItems => GalleryFilter switch
+    {
+        "studio" => _galleryItems.Where(item => item.Source == GalleryImageContract.StudioSource).ToArray(),
+        "scene" => _galleryItems.Where(item => item.Source == GalleryImageContract.SceneSource).ToArray(),
+        _ => _galleryItems
+    };
+
+    private string GetGalleryTotalLabel() => _galleryTotalRecordCount == 1
+        ? "1 PICTURE"
+        : $"{_galleryTotalRecordCount} PICTURES";
+
+    private void LoadGalleryItems()
+    {
+        try
+        {
+            var result = new GalleryRepository().LoadCompleteItems();
+            _galleryItems = result.Items;
+            _galleryTotalRecordCount = result.TotalRecordCount;
+            _galleryUnavailableCount = result.UnavailableCount;
+            _galleryLoadError = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            _galleryItems = Array.Empty<GalleryListItem>();
+            _galleryTotalRecordCount = 0;
+            _galleryUnavailableCount = 0;
+            _galleryLoadError = "The local picture list could not be read. Try again.";
+            Log.Warning($"SkinStudio Gallery list could not be loaded: {exception.GetType().Name}.");
+        }
+    }
+
+    private void RefreshGallery()
+    {
+        LoadGalleryItems();
+        StateHasChanged();
+    }
+
+    private void SelectGalleryFilter(string filter)
+    {
+        if (filter != "all" && filter != "studio" && filter != "scene")
+            return;
+
+        GalleryFilter = filter;
+        _galleryDeleteStatus = string.Empty;
+        StateHasChanged();
+    }
+
+    private void ExportSelectedGalleryImage()
+    {
+        if (!GalleryDetailPreviewOpen || _selectedGalleryItem is null || _isExportingGalleryImage)
+            return;
+
+        _isExportingGalleryImage = true;
+        _galleryExportError = string.Empty;
+        try
+        {
+            var result = new GalleryRepository().ExportOriginalPng(_selectedGalleryItem);
+            if (!result.Succeeded)
+            {
+                _galleryExportError = result.ErrorMessage;
+                Log.Warning($"SkinStudio Gallery could not export record '{_selectedGalleryItem.EntryId}'.");
+                return;
+            }
+
+            _galleryExportPhysicalPath = result.PhysicalPath;
+            _galleryExportFeedback = $"PNG exported and verified ({result.ByteLength.ToString("N0")} bytes).";
+        }
+        catch (Exception exception)
+        {
+            _galleryExportError = "The PNG export could not be completed. The saved Gallery picture remains intact.";
+            Log.Warning($"SkinStudio Gallery could not export a picture: {exception.GetType().Name}.");
+        }
+        finally
+        {
+            _isExportingGalleryImage = false;
+            StateHasChanged();
+        }
+    }
+
+    private void CopyGalleryExportPath()
+    {
+        if (string.IsNullOrWhiteSpace(_galleryExportPhysicalPath))
+            return;
+
+        try
+        {
+            Clipboard.SetText(_galleryExportPhysicalPath);
+            _galleryExportFeedback = "Export path copied to the clipboard.";
+            _galleryExportError = string.Empty;
+        }
+        catch (Exception exception)
+        {
+            _galleryExportError = "The export path could not be copied. You can still select the visible path.";
+            Log.Warning($"SkinStudio Gallery could not copy an export path: {exception.GetType().Name}.");
+        }
+
+        StateHasChanged();
+    }
+
+    private void CopySelectedGalleryPicture()
+    {
+        if (!GalleryDetailPreviewOpen || _selectedGalleryItem is null || _isCopyingGalleryImage)
+            return;
+
+        _isCopyingGalleryImage = true;
+        _galleryCopyError = string.Empty;
+        _galleryCopyFeedback = string.Empty;
+        Bitmap bitmap = null;
+        try
+        {
+            var originalPng = new GalleryRepository().ReadOriginalPng(_selectedGalleryItem);
+            bitmap = Bitmap.CreateFromBytes(originalPng);
+            if (bitmap is null || !bitmap.IsValid
+                || bitmap.Width != _selectedGalleryItem.Width
+                || bitmap.Height != _selectedGalleryItem.Height)
+                throw new InvalidOperationException("The saved image could not be decoded at its recorded dimensions.");
+
+            Clipboard.SetBitmap(bitmap);
+            _galleryCopyFeedback = "PNG image copied to the clipboard.";
+        }
+        catch (Exception exception)
+        {
+            _galleryCopyError = "The picture could not be copied. The saved Gallery picture remains intact.";
+            Log.Warning($"SkinStudio Gallery could not copy record '{_selectedGalleryItem.EntryId}' as a PNG: {exception.GetType().Name}.");
+        }
+        finally
+        {
+            bitmap?.Dispose();
+            _isCopyingGalleryImage = false;
+            StateHasChanged();
+        }
+    }
+
+    private void RequestGalleryDelete()
+    {
+        if (!GalleryDetailPreviewOpen || _selectedGalleryItem is null || _galleryDeleteConfirmationOpen)
+            return;
+
+        _galleryDeleteError = string.Empty;
+        _galleryDeleteStatus = string.Empty;
+        _galleryDeleteConfirmationOpen = true;
+        _galleryDetailFocusTargetClass = "gallery-delete-cancel-button";
+        _pendingGalleryDetailFocusRestore = true;
+        _galleryDetailFocusRestoreAttempts = 0;
+        StateHasChanged();
+    }
+
+    private void CancelGalleryDelete()
+    {
+        if (!_galleryDeleteConfirmationOpen)
+            return;
+
+        _galleryDeleteConfirmationOpen = false;
+        _galleryDetailFocusTargetClass = "gallery-delete-request-button";
+        _pendingGalleryDetailFocusRestore = true;
+        _galleryDetailFocusRestoreAttempts = 0;
+        StateHasChanged();
+    }
+
+    private void ConfirmGalleryDelete()
+    {
+        if (!_galleryDeleteConfirmationOpen || _selectedGalleryItem is null)
+            return;
+
+        var item = _selectedGalleryItem;
+        var visibleItemsBeforeDelete = VisibleGalleryItems;
+        var removedIndex = visibleItemsBeforeDelete.ToList().FindIndex(candidate =>
+            string.Equals(candidate.EntryId, item.EntryId, StringComparison.Ordinal));
+
+        try
+        {
+            new GalleryRepository().Delete(item);
+        }
+        catch (Exception exception)
+        {
+            _galleryDeleteConfirmationOpen = false;
+            _galleryDeleteError = "This picture could not be deleted. It remains in your Gallery.";
+            _galleryDetailFocusTargetClass = "gallery-delete-request-button";
+            _pendingGalleryDetailFocusRestore = true;
+            _galleryDetailFocusRestoreAttempts = 0;
+            Log.Warning($"SkinStudio Gallery could not delete record '{item.EntryId}': {exception.GetType().Name}.");
+            StateHasChanged();
+            return;
+        }
+
+        var deletedTitle = item.Title;
+        _galleryDeleteConfirmationOpen = false;
+        _galleryDeleteError = string.Empty;
+        _galleryDeleteStatus = $"Deleted {deletedTitle} from your Gallery. Exported PNG copies were kept.";
+        GalleryDetailPreviewOpen = false;
+        ClearGalleryDetailState();
+        LoadGalleryItems();
+        if (!string.IsNullOrEmpty(_galleryLoadError))
+            _galleryDeleteStatus = $"Deleted {deletedTitle}, but the Gallery list could not be refreshed.";
+
+        var visibleItemsAfterDelete = VisibleGalleryItems;
+        if (visibleItemsAfterDelete.Count == 0)
+        {
+            _galleryDetailFocusTargetClass = "gallery-filter-all";
+        }
+        else
+        {
+            var focusIndex = removedIndex;
+            if (focusIndex < 0)
+                focusIndex = 0;
+            if (focusIndex >= visibleItemsAfterDelete.Count)
+                focusIndex = visibleItemsAfterDelete.Count - 1;
+
+            _galleryDetailFocusTargetClass = visibleItemsAfterDelete[focusIndex].FocusClass;
+        }
+
+        _pendingGalleryDetailFocusRestore = true;
+        _galleryDetailFocusRestoreAttempts = 0;
+        StateHasChanged();
+    }
+    private void OpenGalleryDetail(GalleryListItem item)
+    {
+        if (item is null)
+            return;
+
+        ClearGalleryDetailState();
+        _selectedGalleryItem = item;
+        _galleryDeleteError = string.Empty;
+        _galleryDeleteStatus = string.Empty;
+        _galleryDeleteConfirmationOpen = false;
+        _galleryDetailReturnFocusClass = item.FocusClass;
+        _galleryDetailFocusTargetClass = "gallery-detail-back-button";
+        _pendingGalleryDetailFocusRestore = true;
+        _galleryDetailFocusRestoreAttempts = 0;
+        GalleryDetailPreviewOpen = true;
+
+        Bitmap bitmap = null;
+        Texture detailTexture = null;
+        try
+        {
+            var originalPng = new GalleryRepository().ReadOriginalPng(item);
+            bitmap = Bitmap.CreateFromBytes(originalPng);
+            if (bitmap is null || !bitmap.IsValid
+                || bitmap.Width != item.Width || bitmap.Height != item.Height)
+                throw new InvalidOperationException("The saved image could not be decoded at its recorded dimensions.");
+
+            detailTexture = bitmap.ToTexture(false);
+            if (detailTexture is null || !detailTexture.IsValid || detailTexture.IsError
+                || detailTexture.Width != item.Width || detailTexture.Height != item.Height)
+                throw new InvalidOperationException("The saved image texture could not be created at its recorded dimensions.");
+
+            _galleryDetailTexture = detailTexture;
+            detailTexture = null;
+        }
+        catch (Exception exception)
+        {
+            _galleryDetailError = "This saved picture could not be opened. It remains in your Gallery.";
+            Log.Warning($"SkinStudio Gallery detail could not load record '{item.EntryId}': {exception.GetType().Name}.");
+        }
+        finally
+        {
+            bitmap?.Dispose();
+            detailTexture?.Dispose();
+        }
+
+        StateHasChanged();
+    }
+
+    private void CloseGalleryDetail()
+    {
+        if (!GalleryDetailPreviewOpen)
+            return;
+
+        _galleryDetailFocusTargetClass = string.IsNullOrEmpty(_galleryDetailReturnFocusClass)
+            ? $"gallery-filter-{GalleryFilter}"
+            : _galleryDetailReturnFocusClass;
+        _pendingGalleryDetailFocusRestore = true;
+        _galleryDetailFocusRestoreAttempts = 0;
+        GalleryDetailPreviewOpen = false;
+        _galleryDeleteConfirmationOpen = false;
+        ClearGalleryDetailState();
+        StateHasChanged();
+    }
+
+    private void ClearGalleryDetailState()
+    {
+        var detailTexture = _galleryDetailTexture;
+        _galleryDetailTexture = null;
+        _selectedGalleryItem = null;
+        _galleryDetailError = string.Empty;
+        _galleryDetailReturnFocusClass = string.Empty;
+        _isExportingGalleryImage = false;
+        _galleryExportError = string.Empty;
+        _galleryExportFeedback = string.Empty;
+        _galleryExportPhysicalPath = string.Empty;
+        _isCopyingGalleryImage = false;
+        _galleryCopyError = string.Empty;
+        _galleryCopyFeedback = string.Empty;
+        detailTexture?.Dispose();
+    }
     private void SelectSceneSlot() { SceneSlotSelected = true; StateHasChanged(); }
 
     private void OpenScenePreview()

@@ -24,6 +24,7 @@ Exports/
 # SkinStudio planning and development reference material stays local-only.
 harness/**/*.md
 harness/**/*.cs
+harness/**/*.json
 harness/**/*.mp4
 harness/**/*.mov
 harness/**/*.webm
