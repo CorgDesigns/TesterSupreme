@@ -6,6 +6,7 @@
 @using Sandbox
 @using Sandbox.UI
 @using SkinStudio.Gallery
+@using SkinStudio.Scenes
 @using SkinStudio.Wardrobe
 @inherits PanelComponent
 
@@ -16,7 +17,7 @@
             <div class="mode-shell">
                 <header class="mode-header">
                     <div class="mode-title"><div class="eyebrow">SCENE UI PREVIEW / BUILD 01</div><h1>Camera mode</h1></div>
-                    <button class="button primary" onclick=@CloseCameraMode>Return to scene preview</button>
+                    <button class="button primary camera-mode-return-button" onclick=@CloseCameraMode>Return to scene preview</button>
                 </header>
                 <div class="camera-layout">
                     <aside class="panel camera-controls">
@@ -37,7 +38,7 @@
             <div class="mode-shell">
                 <header class="mode-header">
                     <div class="mode-title"><div class="eyebrow">SCENES / UI-ONLY PREVIEW</div><h1>In-scene interface</h1></div>
-                    <div class="mode-actions"><span class="status-pill muted">NO WORLD LOADED</span><button class="button primary" onclick=@OpenCameraMode>Preview Camera Mode</button><button class="button" onclick=@ReturnToSceneList>Back to scenes</button></div>
+                    <div class="mode-actions"><span class="status-pill muted">NO WORLD LOADED</span><button class="button primary scene-preview-camera-mode-button" onclick=@OpenCameraMode>Preview Camera Mode</button><button class="button" onclick=@ReturnToSceneList>Back to scenes</button></div>
                 </header>
                 <section class="mock-world panel">
                     <div class="world-grid">
@@ -435,12 +436,12 @@
                         <div class="page-heading"><div><div class="eyebrow">03 / LOCATION SELECTOR</div><h1>Scenes</h1><p>Choose a location after the Studio. The first playable environment is a later build.</p></div><span class="status-pill muted">SCENE LOADING DISABLED</span></div>
                         <div class="scene-layout">
                             <aside class="scene-list panel"><div class="eyebrow">LOCATION LIST</div><h2>Available scenes</h2>
-                                <button class="scene-slot @(SceneSlotSelected ? "selected" : "")" onclick=@SelectSceneSlot><b>01</b><span><strong>First location</strong><small>Environment not built</small></span><em>DRAFT</em></button>
+                                <button class="scene-slot scene-location-row @(IsFirstLocationSelected ? "selected" : "")" aria-pressed=@IsFirstLocationSelected onclick=@SelectSceneSlot><b>@FirstLocation.OrderLabel</b><span><strong>@FirstLocation.Title</strong><small>@FirstLocation.AvailabilityLabel</small></span><em>@FirstLocation.StatusLabel</em></button>
                                 <small class="panel-footnote">This is a UI slot, not a loadable scene.</small>
                             </aside>
                             <section class="scene-detail panel">
-                                <div class="scene-preview"><div class="scene-landscape"><span></span><span></span><span></span></div><span class="tag">LOCATION ART / PLACEHOLDER</span></div>
-                                <div class="scene-detail-copy"><div class="scene-title"><div class="eyebrow">SCENE DETAIL</div><h2>@(SceneSlotSelected ? "First location" : "Select a location")</h2><p>@(SceneSlotSelected ? "This location is a placeholder. The world and loading flow are not connected." : "Location details will appear here.")</p></div><button class="button primary" disabled=@(!SceneSlotSelected) onclick=@OpenScenePreview>Preview in-scene UI shell</button></div>
+                                <div class="scene-preview"><div class="@FirstLocation.IllustrationCssClass"><span></span><span></span><span></span></div><span class="tag">@FirstLocation.IllustrationLabel</span></div>
+                                <div class="scene-detail-copy"><div class="scene-title"><div class="eyebrow">SCENE DETAIL</div><h2>@(IsFirstLocationSelected ? FirstLocation.Title : "Select a location")</h2><p>@(IsFirstLocationSelected ? FirstLocation.DetailText : "Location details will appear here.")</p></div><button class="button primary" disabled=@(!CanPreviewSelectedLocation) onclick=@OpenScenePreview>Preview in-scene UI shell</button></div>
                             </section>
                         </div>
                     </section>
@@ -506,9 +507,14 @@
     private string _galleryDetailFocusTargetClass = string.Empty;
     private bool _pendingGalleryDetailFocusRestore;
     private int _galleryDetailFocusRestoreAttempts;
-    private bool SceneSlotSelected { get; set; }
+    private string SelectedSceneId { get; set; } = string.Empty;
+    private static SceneLocationDescriptor FirstLocation => SceneLocationDescriptor.FirstLocation;
+    private bool IsFirstLocationSelected => string.Equals( SelectedSceneId, FirstLocation.Id, StringComparison.Ordinal );
+    private bool CanPreviewSelectedLocation => IsFirstLocationSelected && FirstLocation.IsUiShellPreviewAvailable;
     private bool ScenePreviewActive { get; set; }
     private bool CameraModeOpen { get; set; }
+    private string _pendingSceneRouteFocusRestoreTarget = string.Empty;
+    private int _sceneRouteFocusRestoreAttempts;
     private CharacterPreviewHost CharacterPreview { get; set; }
     private ClothingContainer _sessionOutfitContainer = new();
     private ClothingContainer _appearanceNormalizationContainer = new();
@@ -600,7 +606,8 @@
         && string.IsNullOrEmpty(_savedCaptureEntryId);
 
     protected override int BuildHash() => HashCode.Combine(
-        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SceneSlotSelected, ScenePreviewActive, CameraModeOpen,
+        HashCode.Combine(ActiveSection, ActiveStudioView, GalleryFilter, GalleryDetailPreviewOpen, SelectedSceneId, ScenePreviewActive,
+            HashCode.Combine(CameraModeOpen, _pendingSceneRouteFocusRestoreTarget),
             HashCode.Combine(
                 HashCode.Combine(
                     HashCode.Combine(_galleryItems.Count, _galleryTotalRecordCount, _galleryUnavailableCount, _galleryLoadError,
@@ -642,6 +649,7 @@
         ScheduleCaptureReturnFocusRestore();
         ScheduleCaptureDiscardFocusRestore();
         ScheduleGalleryDetailFocusRestore();
+        ScheduleSceneRouteFocusRestore();
     }
 
     private void ConfigureKeyboardFocusEntryPanels()
@@ -668,6 +676,78 @@
             descendant.TabIndex = -1;
             break;
         }
+    }
+
+    private void ScheduleSceneRouteFocusRestore()
+    {
+        if (string.IsNullOrEmpty(_pendingSceneRouteFocusRestoreTarget))
+            return;
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+            return;
+
+        ownerPanel.InvokeOnce("restore-scenes-route-focus", 0.05f, RestoreSceneRouteFocus);
+    }
+
+    private void RestoreSceneRouteFocus()
+    {
+        var targetClass = _pendingSceneRouteFocusRestoreTarget;
+        if (string.IsNullOrEmpty(targetClass))
+            return;
+
+        var targetIsCurrent = targetClass switch
+        {
+            "scene-preview-camera-mode-button" => ActiveSection == "scenes" && ScenePreviewActive && !CameraModeOpen,
+            "camera-mode-return-button" => ActiveSection == "scenes" && ScenePreviewActive && CameraModeOpen,
+            "scene-location-row" => ActiveSection == "scenes" && !ScenePreviewActive && !CameraModeOpen,
+            _ => false
+        };
+
+        if (!targetIsCurrent)
+        {
+            _pendingSceneRouteFocusRestoreTarget = string.Empty;
+            _sceneRouteFocusRestoreAttempts = 0;
+            return;
+        }
+
+        var ownerPanel = Panel;
+        if (ownerPanel is null || ownerPanel.IsDeleting)
+        {
+            _pendingSceneRouteFocusRestoreTarget = string.Empty;
+            _sceneRouteFocusRestoreAttempts = 0;
+            return;
+        }
+
+        Panel focusTarget = null;
+        foreach (var descendant in ownerPanel.Descendants)
+        {
+            if (descendant.HasClass(targetClass) && descendant.AcceptsFocus)
+            {
+                focusTarget = descendant;
+                break;
+            }
+        }
+
+        focusTarget?.Focus();
+        if (focusTarget is not null && focusTarget.HasFocus
+            && ReferenceEquals(Sandbox.UI.InputFocus.Current, focusTarget))
+        {
+            _pendingSceneRouteFocusRestoreTarget = string.Empty;
+            _sceneRouteFocusRestoreAttempts = 0;
+            return;
+        }
+
+        if (_sceneRouteFocusRestoreAttempts == 0)
+        {
+            _sceneRouteFocusRestoreAttempts = 1;
+            ownerPanel.InvokeOnce("restore-scenes-route-focus", 0.15f, RestoreSceneRouteFocus);
+            return;
+        }
+
+        Log.Warning($"SkinStudio could not restore keyboard focus to '{targetClass}' after a Scenes route transition.");
+        _pendingSceneRouteFocusRestoreTarget = string.Empty;
+        _sceneRouteFocusRestoreAttempts = 0;
     }
 
     private void ScheduleGalleryDetailFocusRestore()
@@ -2135,23 +2215,42 @@
         _galleryCopyFeedback = string.Empty;
         detailTexture?.Dispose();
     }
-    private void SelectSceneSlot() { SceneSlotSelected = true; StateHasChanged(); }
+    private void SelectSceneSlot() { SelectedSceneId = FirstLocation.Id; StateHasChanged(); }
 
     private void OpenScenePreview()
     {
-        if (!SceneSlotSelected) return;
+        if (!CanPreviewSelectedLocation) return;
+        QueueSceneRouteFocusRestore("scene-preview-camera-mode-button");
         ScenePreviewActive = true;
         StateHasChanged();
     }
 
     private void ReturnToSceneList()
     {
+        QueueSceneRouteFocusRestore("scene-location-row");
         CameraModeOpen = false;
         ScenePreviewActive = false;
         ActiveSection = "scenes";
         StateHasChanged();
     }
 
-    private void OpenCameraMode() { CameraModeOpen = true; StateHasChanged(); }
-    private void CloseCameraMode() { CameraModeOpen = false; StateHasChanged(); }
+    private void OpenCameraMode()
+    {
+        QueueSceneRouteFocusRestore("camera-mode-return-button");
+        CameraModeOpen = true;
+        StateHasChanged();
+    }
+
+    private void CloseCameraMode()
+    {
+        QueueSceneRouteFocusRestore("scene-preview-camera-mode-button");
+        CameraModeOpen = false;
+        StateHasChanged();
+    }
+
+    private void QueueSceneRouteFocusRestore(string targetClass)
+    {
+        _pendingSceneRouteFocusRestoreTarget = targetClass;
+        _sceneRouteFocusRestoreAttempts = 0;
+    }
 }

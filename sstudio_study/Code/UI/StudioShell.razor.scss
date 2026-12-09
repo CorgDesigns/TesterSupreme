@@ -166,17 +166,17 @@ p { color: #a2adb6; font-size: 12px; line-height: 1.5; }
 .outfit-list-count { display: flex; align-items: baseline; gap: 6px; color: #8f9ca6; font-size: 10px; }
 .outfit-clear { flex-shrink: 0; }
 .outfit-list-count strong { color: #83d8c0; font-size: 13px; }
-.outfit-row { display: grid; grid-template-columns: 54px minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 8px; border: 1px solid #2b343b; border-radius: 6px; background: #1b2228; }
-.outfit-row-icon { width: 54px; height: 54px; overflow: hidden; border-radius: 5px; background: #252e35; }
-.outfit-row-icon .wardrobe-icon-shell { height: 54px; }
+.outfit-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 42px; align-items: center; gap: 4px; padding: 5px; border: 1px solid #2b343b; border-radius: 6px; background: #1b2228; }
+.outfit-row-icon { grid-column: 1; grid-row: 1; width: 34px; height: 34px; overflow: hidden; border-radius: 5px; background: #252e35; }
+.outfit-row-icon .wardrobe-icon-shell { height: 34px; }
 .outfit-row-icon .wardrobe-icon-image { background-repeat: no-repeat; background-position: center; object-fit: contain; }
-.outfit-row-info { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.outfit-row-info { grid-column: 2; grid-row: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
 .outfit-row-info h3 { color: #dce2e6; font-size: 11px; white-space: normal; }
 .outfit-row-info > span { color: #909da5; font-size: 9px; }
 .outfit-row-info .detail-outfit-status { margin-top: 1px; font-size: 9px; }
 .outfit-row-info .detail-outfit-status strong { font-size: 9px; }
-.outfit-row-remove { min-height: 28px; padding: 0 8px; font-size: 9px; }
-.outfit-row-feedback { grid-column: 1 / -1; margin-top: 0; }
+.outfit-row-remove { grid-column: 3; grid-row: 1; justify-self: stretch; min-width: 0; min-height: 28px; padding: 0 2px; font-size: 8px; white-space: nowrap; }
+.outfit-row-feedback { grid-column: 1 / -1; grid-row: 2; margin-top: 0; }
 .outfit-unmapped-note { flex-shrink: 0; margin-top: 0; }
 .detail-item-action { width: 100%; margin-top: 12px; }
 .detail-action-feedback { margin-top: 9px; padding: 8px 9px; border: 1px solid #63483c; border-radius: 5px; color: #f0b297; background: #30221f; font-size: 10px; line-height: 1.4; }
